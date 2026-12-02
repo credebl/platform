@@ -10,9 +10,9 @@ describe('trusted JWT issuers', () => {
     expect(
       getTrustedJwtIssuers({
         JWT_TRUSTED_ISSUERS:
-          'https://id-a.example/realms/a, https://id-b.example/realms/b/,https://id-a.example/realms/a'
+          'https://id-a.example/realms/a, https://id-b.example/realms//b///,https://id-a.example/realms/a'
       })
-    ).toEqual(['https://id-a.example/realms/a', 'https://id-b.example/realms/b']);
+    ).toEqual(['https://id-a.example/realms/a', 'https://id-b.example/realms//b']);
   });
 
   it('fails closed when no trusted issuer configuration exists', () => {

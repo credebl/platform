@@ -4,7 +4,13 @@ import { Logger, UnauthorizedException } from '@nestjs/common';
 import { passportJwtSecret } from 'jwks-rsa';
 import { SecretOrKeyProvider } from 'passport-jwt';
 
-const stripTrailingSlash = (value: string): string => value.replace(/\/+$/, '');
+const stripTrailingSlash = (value: string): string => {
+  let end = value.length;
+  while (0 < end && '/' === value[end - 1]) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+};
 
 const validateIssuer = (value: string): string => {
   let parsed: URL;

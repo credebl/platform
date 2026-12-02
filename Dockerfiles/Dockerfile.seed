@@ -1,17 +1,36 @@
-# Stage 1: Build the application
+# Stage 1: Build. Only compiles the seed script to plain JS, so the runtime needs neither ts-node nor typescript
 FROM node:24-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS build
-RUN apk update && apk upgrade && apk add --no-cache \
-    postgresql-client \
-    openssl \
+RUN apk update && apk upgrade && apk add --no-cache openssl \
     && rm -rf /var/cache/apk/* \
     && npm install -g pnpm@9.15.9 --ignore-scripts
 WORKDIR /app
-COPY . .
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 ENV PUPPETEER_SKIP_DOWNLOAD=true
-RUN pnpm i --frozen-lockfile --ignore-scripts \
-    && cd libs/prisma-service && /app/node_modules/.bin/prisma generate
+RUN pnpm i --frozen-lockfile --ignore-scripts
+COPY libs/prisma-service ./libs/prisma-service
+COPY libs/common/src/common.constant.ts ./libs/common/src/common.constant.ts
+# The generated Prisma client provides the `PrismaClient` type the seed is checked against
+RUN cd libs/prisma-service && /app/node_modules/.bin/prisma generate
+# seed.ts imports ../../common/src/common.constant, so compile with `libs` as the root to keep that relative path valid.
+# Type-checked like the old `ts-node` run; the output lands in /out/{prisma-service,common}/...
+RUN node_modules/.bin/tsc libs/prisma-service/prisma/seed.ts --rootDir libs --outDir /out \
+      --target es2021 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --types node
 
-# Stage 2: Create the final image
+# Stage 2: Production-only dependencies. Identical to the service images' stage, so the node_modules layer is shared.
+FROM node:24-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS prod-deps
+RUN apk update && apk upgrade && apk add --no-cache openssl \
+    && rm -rf /var/cache/apk/* \
+    && npm install -g pnpm@9.15.9 --ignore-scripts
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+RUN pnpm i --frozen-lockfile --prod --ignore-scripts \
+    # pnpm-only bookkeeping that embeds the install time (`prunedAt`); removing it keeps the layer reproducible
+    && rm -f node_modules/.modules.yaml
+COPY libs/prisma-service ./libs/prisma-service
+RUN cd libs/prisma-service && npx prisma generate
+
+# Stage 3: Create the final image
 FROM node:24-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1
 RUN apk update && apk upgrade && apk add --no-cache \
     postgresql-client \
@@ -20,8 +39,10 @@ RUN apk update && apk upgrade && apk add --no-cache \
     && addgroup -g 1001 -S nodejs \
     && adduser -S nextjs -u 1001
 WORKDIR /app
-COPY --from=build --chown=nextjs:nodejs /app ./
-# prisma db seed spawns ts-node by name; calling prisma by path (not npx) leaves node_modules/.bin off PATH
-ENV PATH=/app/node_modules/.bin:$PATH
+COPY --from=prod-deps /app/node_modules ./node_modules
+# Schema, migrations, data files and import scripts. The seed reads them relative to this directory (process.cwd()).
+COPY --from=build --chown=nextjs:nodejs /app/libs/prisma-service ./libs/prisma-service
+COPY --from=build --chown=nextjs:nodejs /out ./seed
 USER nextjs
-CMD ["sh", "-c", "cd libs/prisma-service && /app/node_modules/.bin/prisma migrate deploy && /app/node_modules/.bin/prisma db seed"]
+WORKDIR /app/libs/prisma-service
+CMD ["sh", "-c", "/app/node_modules/.bin/prisma migrate deploy && node /app/seed/prisma-service/prisma/seed.js"]

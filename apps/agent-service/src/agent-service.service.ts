@@ -136,7 +136,7 @@ export class AgentServiceService {
       await this.provisionWallet(agentSpinupDto, user);
       return { agentSpinupStatus: AgentSpinUpStatus.DID_CREATED };
     } catch (error) {
-      this.handleErrorOnWalletProvision(agentSpinupDto, error, agentProcess);
+      void this.handleErrorOnWalletProvision(agentSpinupDto, error, agentProcess);
       throw new RpcException(error.response ?? error);
     }
   }
@@ -237,7 +237,7 @@ export class AgentServiceService {
       agentProcess = await this.createOrgAgent(agentSpinUpStatus, userId, agentSpinupDto.orgId);
 
       // Credo agent spin-up
-      this._agentSpinup(
+      void this._agentSpinup(
         walletProvisionPayload,
         agentSpinupDto,
         platformConfig?.sgApiKey,
@@ -248,7 +248,7 @@ export class AgentServiceService {
         agentProcess
       );
     } catch (error) {
-      this.handleErrorOnWalletProvision(agentSpinupDto, error, agentProcess);
+      void this.handleErrorOnWalletProvision(agentSpinupDto, error, agentProcess);
       throw error;
     }
   }
@@ -466,9 +466,9 @@ export class AgentServiceService {
       const socket = await this.initSocketConnection(`${process.env.SOCKET_HOST}`);
 
       if (agentSpinupDto.clientSocketId) {
-        this.emitErrorInWalletCreationEvent(agentSpinupDto, socket, error);
+        void this.emitErrorInWalletCreationEvent(agentSpinupDto, socket, error);
       }
-      this.agentServiceRepository.removeOrgAgent(agentProcess?.id);
+      void this.agentServiceRepository.removeOrgAgent(agentProcess?.id);
       this.logger.error(`Error in Agent spin up: ${JSON.stringify(error)}`);
     }
   }
@@ -647,7 +647,7 @@ export class AgentServiceService {
     }
 
     if (payload && payload?.id) {
-      this.agentServiceRepository.removeOrgAgent(payload?.id);
+      void this.agentServiceRepository.removeOrgAgent(payload?.id);
     }
 
     this.logger.error(`[_storeOrgAgentDetails] - Error in store agent details : ${JSON.stringify(error)}`);
@@ -832,20 +832,20 @@ export class AgentServiceService {
       // Get organization data
       const getOrganization = await this.agentServiceRepository.getOrgDetails(payload.orgId);
 
-      this.notifyClientSocket('agent-spinup-process-completed', payload.clientSocketId);
+      void this.notifyClientSocket('agent-spinup-process-completed', payload.clientSocketId);
 
       const orgAgentDetails = await this.agentServiceRepository.storeOrgAgentDetails(storeOrgAgentData);
 
-      this.notifyClientSocket('invitation-url-creation-started', payload.clientSocketId);
+      void this.notifyClientSocket('invitation-url-creation-started', payload.clientSocketId);
 
       // Create the legacy connection invitation
       await this._createConnectionInvitation(payload.orgId, user, getOrganization.name);
 
-      this.notifyClientSocket('invitation-url-creation-success', payload.clientSocketId);
+      void this.notifyClientSocket('invitation-url-creation-success', payload.clientSocketId);
 
       return orgAgentDetails;
     } catch (error) {
-      this.handleError(error, payload.clientSocketId);
+      void this.handleError(error, payload.clientSocketId);
       throw error;
     }
   }

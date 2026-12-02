@@ -1154,7 +1154,7 @@ export class Oid4vcIssuanceService {
     try {
       const pattern = { cmd: 'agent-create-oid4vc-issuer' };
       const payload: IAgentOIDCIssuerCreate = { issuerCreation, url, orgId };
-      return this.natsCall(pattern, payload);
+      return await this.natsCall(pattern, payload);
     } catch (error) {
       this.logger.error(`[_createOIDCIssuer] [NATS call]- error in create OID4VC Issuer : ${JSON.stringify(error)}`);
       throw error;
@@ -1165,7 +1165,7 @@ export class Oid4vcIssuanceService {
     try {
       const pattern = { cmd: 'agent-create-oid4vc-template' };
       const payload = { templatePayload, url, orgId };
-      return this.natsCall(pattern, payload);
+      return await this.natsCall(pattern, payload);
     } catch (error) {
       this.logger.error(
         `[_createOIDCTemplate] [NATS call]- error in create OID4VC Template : ${JSON.stringify(error)}`
@@ -1178,7 +1178,7 @@ export class Oid4vcIssuanceService {
     try {
       const pattern = { cmd: 'delete-oid4vc-issuer' };
       const payload = { url, orgId };
-      return this.natsCall(pattern, payload);
+      return await this.natsCall(pattern, payload);
     } catch (error) {
       this.logger.error(
         `[_createOIDCTemplate] [NATS call]- error in create OID4VC Template : ${JSON.stringify(error)}`
@@ -1191,7 +1191,7 @@ export class Oid4vcIssuanceService {
     try {
       const pattern = { cmd: 'oid4vc-get-issuer-by-id' };
       const payload = { url, orgId };
-      return this.natsCall(pattern, payload);
+      return await this.natsCall(pattern, payload);
     } catch (error) {
       this.logger.error(
         `[_oidcGetIssuerById] [NATS call]- error in oid4vc get issuer by id : ${JSON.stringify(error)}`
@@ -1204,7 +1204,7 @@ export class Oid4vcIssuanceService {
     try {
       const pattern = { cmd: 'oid4vc-get-issuers-agent-service' };
       const payload = { url, orgId };
-      return this.natsCall(pattern, payload);
+      return await this.natsCall(pattern, payload);
     } catch (error) {
       this.logger.error(`[_oidcGetIssuers] [NATS call]- error in oid4vc get issuers : ${JSON.stringify(error)}`);
       throw error;
@@ -1215,7 +1215,7 @@ export class Oid4vcIssuanceService {
     try {
       const pattern = { cmd: 'agent-service-oid4vc-create-credential-offer' };
       const payload = { credentialPayload, url, orgId };
-      return this.natsCall(pattern, payload);
+      return await this.natsCall(pattern, payload);
     } catch (error) {
       this.logger.error(
         `[_oidcCreateCredentialOffer] [NATS call]- error in oid4vc create credential offer : ${JSON.stringify(error)}`
@@ -1228,7 +1228,7 @@ export class Oid4vcIssuanceService {
     try {
       const pattern = { cmd: 'agent-service-oid4vc-update-credential-offer' };
       const payload = { issuanceMetadata, url, orgId };
-      return this.natsCall(pattern, payload);
+      return await this.natsCall(pattern, payload);
     } catch (error) {
       this.logger.error(
         `[_oidcUpdateCredentialOffer] [NATS call]- error in oid4vc update credential offer : ${JSON.stringify(error)}`
@@ -1241,7 +1241,7 @@ export class Oid4vcIssuanceService {
     try {
       const pattern = { cmd: 'agent-service-oid4vc-get-credential-offer-by-id' };
       const payload = { url, orgId };
-      return this.natsCall(pattern, payload);
+      return await this.natsCall(pattern, payload);
     } catch (error) {
       this.logger.error(
         `[_oidcGetCredentialOfferById] [NATS call]- error in oid4vc get credential offer by id : ${JSON.stringify(error)}`
@@ -1254,7 +1254,7 @@ export class Oid4vcIssuanceService {
     try {
       const pattern = { cmd: 'agent-service-oid4vc-get-all-credential-offers' };
       const payload = { url, orgId };
-      return this.natsCall(pattern, payload);
+      return await this.natsCall(pattern, payload);
     } catch (error) {
       this.logger.error(
         `[_oidcGetCredentialOffers] [NATS call]- error in oid4vc get credential offers : ${JSON.stringify(error)}`
@@ -1267,7 +1267,7 @@ export class Oid4vcIssuanceService {
     try {
       const pattern = { cmd: 'agent-service-oid4vc-delete-credential-offer' };
       const payload = { url, orgId };
-      return this.natsCall(pattern, payload);
+      return await this.natsCall(pattern, payload);
     } catch (error) {
       this.logger.error(
         `[_oidcDeleteCredentialOffer] [NATS call]- error in oid4vc delete credential offer : ${JSON.stringify(error)}`

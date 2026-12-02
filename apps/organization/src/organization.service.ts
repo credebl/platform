@@ -739,7 +739,7 @@ export class OrganizationService {
     // Fetch owner organization details for getting the user id
     const orgRoleDetails = await this.organizationRepository.getOrgAndOwnerUser(clientId);
     // called seprate method to delete exp session
-    this.userRepository.deleteInactiveSessions(orgRoleDetails['user'].id);
+    void this.userRepository.deleteInactiveSessions(orgRoleDetails['user'].id);
 
     // Fetch the total number of sessions for the requested user to check and restrict the creation of multiple sessions.
     const userSessionDetails = await this.userRepository.fetchUserSessions(orgRoleDetails['user'].id);
@@ -806,7 +806,7 @@ export class OrganizationService {
 
   async getEcosystemIdsByTenantId(tenantId: string): Promise<string[]> {
     try {
-      return this.organizationRepository.getEcosystemIdsByTenantId(tenantId);
+      return await this.organizationRepository.getEcosystemIdsByTenantId(tenantId);
     } catch (error) {
       this.logger.error(`Error in getEcosystemIdsByTenantId: ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);
@@ -1240,7 +1240,7 @@ export class OrganizationService {
     search = ''
   ): Promise<IOrganizationInvitations> {
     try {
-      return this.organizationRepository.getAllOrgInvitations(email, status, pageNumber, pageSize, search);
+      return await this.organizationRepository.getAllOrgInvitations(email, status, pageNumber, pageSize, search);
     } catch (error) {
       this.logger.error(`In fetchUserInvitation : ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);
@@ -1461,7 +1461,7 @@ export class OrganizationService {
         }
 
         for (const role of roleIds) {
-          this.userOrgRoleService.createUserOrgRole(userId, role, orgId);
+          void this.userOrgRoleService.createUserOrgRole(userId, role, orgId);
         }
 
         return true;
@@ -1476,7 +1476,7 @@ export class OrganizationService {
 
   async getOrgDashboard(orgId: string): Promise<IOrganizationDashboard> {
     try {
-      return this.organizationRepository.getOrgDashboard(orgId);
+      return await this.organizationRepository.getOrgDashboard(orgId);
     } catch (error) {
       this.logger.error(`In create organization : ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);

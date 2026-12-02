@@ -330,7 +330,7 @@ export class IssuanceService {
           const [schemaId] = filterData;
           results.forEach((record) => {
             if (PromiseResult.FULFILLED === record.status && record?.value?.threadId) {
-              this.issuanceRepository.updateSchemaIdByThreadId(record?.value?.threadId, schemaId);
+              void this.issuanceRepository.updateSchemaIdByThreadId(record?.value?.threadId, schemaId);
             }
           });
         }
@@ -1207,7 +1207,7 @@ export class IssuanceService {
           const filterData = w3cSchemaId.filter((item) => CommonConstants.W3C_SCHEMA_URL !== item);
           const [schemaId] = filterData;
           if (credentialCreateOfferDetails.response.credentialRequestThId) {
-            this.issuanceRepository.updateSchemaIdByThreadId(
+            void this.issuanceRepository.updateSchemaIdByThreadId(
               credentialCreateOfferDetails.response.credentialRequestThId,
               schemaId
             );
@@ -1947,7 +1947,7 @@ export class IssuanceService {
           width: clientDetails?.width
         };
 
-        this.processInBatches(bulkPayload, bulkPayloadDetails);
+        void this.processInBatches(bulkPayload, bulkPayloadDetails);
       } catch (error) {
         this.logger.error(`Error processing issuance data: ${error}`);
       }
@@ -1997,7 +1997,7 @@ export class IssuanceService {
           height: clientDetails?.height,
           width: clientDetails?.width
         };
-        this.processInBatches(bulkpayloadRetry, bulkPayloadDetails);
+        void this.processInBatches(bulkpayloadRetry, bulkPayloadDetails);
       } catch (error) {
         this.logger.error(`Error processing issuance data: ${error}`);
       }

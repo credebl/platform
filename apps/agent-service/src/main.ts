@@ -59,4 +59,4 @@ process.on('unhandledRejection', (reason) => {
   process.exitCode = 1;
 });
 
-bootstrap();
+void bootstrap();

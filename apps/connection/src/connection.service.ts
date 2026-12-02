@@ -83,7 +83,7 @@ export class ConnectionService {
 
   async storeShorteningUrl(referenceId: string): Promise<object> {
     try {
-      return this.connectionRepository.storeShorteningUrl(referenceId);
+      return await this.connectionRepository.storeShorteningUrl(referenceId);
     } catch (error) {
       this.logger.error(`Error in store agent details : ${JSON.stringify(error)}`);
       throw error;
@@ -275,7 +275,7 @@ export class ConnectionService {
       return record;
     } catch (error) {
       this.logger.error(`[sendQuestion] - error in get question answer record: ${error}`);
-      this.handleError(error);
+      void this.handleError(error);
     }
   }
 
@@ -560,7 +560,7 @@ export class ConnectionService {
       return connectionStorePayload;
     } catch (error) {
       this.logger.error(`[createConnectionInvitation] - error in connection oob invitation: ${error}`);
-      this.handleError(error);
+      void this.handleError(error);
     }
   }
 

@@ -18,6 +18,6 @@ export class BulkIssuanceProcessor {
   async issueCredential(job: Job<IQueuePayload>): Promise<void> {
     this.logger.log(`Processing job ${job.id} of type ${job.name} ...`);
 
-    this.issuanceService.processIssuanceData(job.data);
+    void this.issuanceService.processIssuanceData(job.data);
   }
 }

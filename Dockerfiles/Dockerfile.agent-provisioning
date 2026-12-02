@@ -77,10 +77,10 @@ RUN mkdir -p ./agent-provisioning/AFJ/endpoints \
              ./agent-provisioning/AFJ/agent-config \
              ./agent-provisioning/AFJ/port-file \
              ./agent-provisioning/AFJ/token \
-    && chmod 777 ./agent-provisioning/AFJ/endpoints \
+    && chown -R nextjs:nodejs /app \
+    && chmod 775 ./agent-provisioning/AFJ/endpoints \
                  ./agent-provisioning/AFJ/agent-config \
-                 ./agent-provisioning/AFJ/token \
-    && chown -R nextjs:nodejs /app
+                 ./agent-provisioning/AFJ/token
 
 # Copy the compiled code. --chown/--chmod replace the former `chown -R /app` and per-script chmod layers,
 # which duplicated the whole node_modules tree (~750 MB) in the image

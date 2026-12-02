@@ -45,7 +45,7 @@ services:
       - $PWD/libs/prisma-service/prisma/data/credebl-master-table/credebl-master-table.json:/app/libs/prisma-service/prisma/data/credebl-master-table.json
   schema-file-server:
     container_name: schema-file-server
-    image: ghcr.io/credebl/schema-file-server:latest
+    image: ghcr.io/ayanworks/schema-file-server:v2.0.0-alpha.1
     ports:
       - '4000:4000'
     env_file:
@@ -250,4 +250,6 @@ services:
   
 volumes:
   cache:
+    driver: local
+  platform-volume:
     driver: local

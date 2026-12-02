@@ -81,8 +81,14 @@ jobs:
         with:
           context: .
           file: Dockerfiles/Dockerfile.${{ matrix.service }}
-          push: true
           platforms: linux/${{ matrix.arch }}
+          # Reproducible layers: with a fixed SOURCE_DATE_EPOCH and rewrite-timestamp, the production
+          # node_modules layer (~530 MB) gets the same digest in every service image, so a host that
+          # pulls all services downloads it once instead of once per service (verified locally across
+          # user, x509 and connection). The epoch is a constant on purpose: a per-release value would
+          # also make the layer differ between releases. It only affects file and image timestamps.
+          build-args: SOURCE_DATE_EPOCH=1700000000
+          outputs: type=image,push=true,rewrite-timestamp=true
           tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.service }}:ci-${{ github.run_id }}-${{ matrix.arch }}
           cache-from: type=gha,scope=${{ matrix.service }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}-${{ matrix.arch }}

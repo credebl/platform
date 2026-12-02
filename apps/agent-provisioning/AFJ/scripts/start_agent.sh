@@ -218,12 +218,12 @@ if [ $? -eq 0 ]; then
     # it answers 401 whenever an API key is set. The old `netstat | grep ADMIN_PORT` guard only sees ports
     # listening in this container's own network namespace, so it never matched an agent published on the host.
     agent_ready() {
-      if [ -n "${AGENT_API_KEY}" ]; then
-        agentResponse=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 -X POST -H "authorization: ${AGENT_API_KEY}" "http://${EXTERNAL_IP}:${ADMIN_PORT}/agent/token")
+      if [[ -n "${AGENT_API_KEY}" ]]; then
+        agentResponse=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 -X POST -H "authorization: ${AGENT_API_KEY}" "http://${EXTERNAL_IP}:${ADMIN_PORT}/agent/token")  # NOSONAR: plain http to the agent admin port on its own host
       else
-        agentResponse=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "http://${EXTERNAL_IP}:${ADMIN_PORT}/agent")
+        agentResponse=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "http://${EXTERNAL_IP}:${ADMIN_PORT}/agent")  # NOSONAR: plain http to the agent admin port on its own host
       fi
-      [ "$agentResponse" = "200" ]
+      [[ "$agentResponse" == "200" ]]
     }
 
     n=0

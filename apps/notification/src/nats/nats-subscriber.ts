@@ -26,7 +26,7 @@ export class NotificationNATSSubsciber implements OnApplicationBootstrap {
       const subscription = nc.subscribe(subject);
 
       // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-      (async () => {
+      void (async () => {
         for await (const msg of subscription) {
           try {
             const rawData = sd.decode(msg.data);

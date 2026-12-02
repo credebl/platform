@@ -457,7 +457,7 @@ export class UserService {
         throw new UnauthorizedException(ResponseMessages.user.error.registerFido);
       }
 
-      this.userRepository.deleteInactiveSessions(userData?.id);
+      void this.userRepository.deleteInactiveSessions(userData?.id);
       const userSessionDetails = await this.userRepository.fetchUserSessions(userData?.id);
       if (Number(process.env.SESSIONS_LIMIT) <= userSessionDetails?.length) {
         throw new BadRequestException(ResponseMessages.user.error.sessionLimitReached);
@@ -908,7 +908,7 @@ export class UserService {
 
   async updateUserProfile(updateUserProfileDto: UpdateUserProfile): Promise<user> {
     try {
-      return this.userRepository.updateUserProfile(updateUserProfileDto);
+      return await this.userRepository.updateUserProfile(updateUserProfileDto);
     } catch (error) {
       this.logger.error(`update user profile: ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);
@@ -917,7 +917,7 @@ export class UserService {
 
   async findByKeycloakId(payload: { id }): Promise<object> {
     try {
-      return this.userRepository.getUserBySupabaseId(payload.id);
+      return await this.userRepository.getUserBySupabaseId(payload.id);
     } catch (error) {
       this.logger.error(`get user: ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);
@@ -1142,7 +1142,7 @@ export class UserService {
         orgId
       };
 
-      return this.userRepository.findOrgUsers(query, pageNumber, pageSize, filterOptions);
+      return await this.userRepository.findOrgUsers(query, pageNumber, pageSize, filterOptions);
     } catch (error) {
       this.logger.error(`get Org Users: ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);
@@ -1164,7 +1164,7 @@ export class UserService {
         ]
       };
 
-      return this.userRepository.findUsers(query, pageNumber, pageSize);
+      return await this.userRepository.findUsers(query, pageNumber, pageSize);
     } catch (error) {
       this.logger.error(`get Users: ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);
@@ -1211,7 +1211,7 @@ export class UserService {
 
   async getUserActivity(userId: string, limit: number): Promise<IUsersActivity[]> {
     try {
-      return this.userActivityService.getUserActivity(userId, limit);
+      return await this.userActivityService.getUserActivity(userId, limit);
     } catch (error) {
       this.logger.error(`In getUserActivity : ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);

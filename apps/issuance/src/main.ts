@@ -31,4 +31,4 @@ async function bootstrap(): Promise<void> {
   await app.listen();
   logger.log('Issuance-Service Microservice is listening to NATS ');
 }
-bootstrap();
+void bootstrap();

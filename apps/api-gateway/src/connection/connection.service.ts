@@ -29,17 +29,17 @@ export class ConnectionService extends BaseService {
     super('ConnectionService');
   }
 
-  sendQuestion(questionDto: QuestionDto): Promise<object> {
+  async sendQuestion(questionDto: QuestionDto): Promise<object> {
     try {
-      return this.natsClient.sendNatsMessage(this.connectionServiceProxy, 'send-question', questionDto);
+      return await this.natsClient.sendNatsMessage(this.connectionServiceProxy, 'send-question', questionDto);
     } catch (error) {
       throw new RpcException(error?.response ?? error);
     }
   }
 
-  sendBasicMessage(basicMessageDto: BasicMessageDto): Promise<object> {
+  async sendBasicMessage(basicMessageDto: BasicMessageDto): Promise<object> {
     try {
-      return this.natsClient.sendNatsMessage(
+      return await this.natsClient.sendNatsMessage(
         this.connectionServiceProxy,
         'send-basic-message-on-connection',
         basicMessageDto
@@ -54,12 +54,12 @@ export class ConnectionService extends BaseService {
     return this.natsClient.sendNatsMessage(this.connectionServiceProxy, 'webhook-get-connection', payload);
   }
 
-  getUrl(referenceId: string): Promise<{
+  async getUrl(referenceId: string): Promise<{
     response: object;
   }> {
     try {
       const connectionDetails = { referenceId };
-      return this.natsClient.sendNats(this.connectionServiceProxy, 'get-connection-url', connectionDetails);
+      return await this.natsClient.sendNats(this.connectionServiceProxy, 'get-connection-url', connectionDetails);
     } catch (error) {
       throw new RpcException(error?.response ?? error);
     }

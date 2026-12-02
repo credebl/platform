@@ -108,7 +108,7 @@ export class UtilitiesService extends BaseService {
 
     // 3. Start async retry flow — do not block the caller
     this.isSendingAlert = true;
-    this.sendWithRetry(emailDto).finally(() => {
+    void this.sendWithRetry(emailDto).finally(() => {
       this.isSendingAlert = false;
     });
   }

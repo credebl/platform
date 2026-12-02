@@ -34,7 +34,7 @@ export class CommonService {
         });
     } catch (error) {
       this.logger.error(`ERROR in POST : ${stringifyForLog(error)}`);
-      this.handleCommonErrors(error);
+      void this.handleCommonErrors(error);
     }
   }
 
@@ -46,7 +46,7 @@ export class CommonService {
         .then((data) => data.data);
     } catch (error) {
       this.logger.error(`ERROR in GET : ${stringifyForLog(error)}`);
-      this.handleCommonErrors(error);
+      void this.handleCommonErrors(error);
     }
   }
 
@@ -60,7 +60,7 @@ export class CommonService {
         });
     } catch (error) {
       this.logger.error(`ERROR in PATCH : ${stringifyForLog(error)}`);
-      this.handleCommonErrors(error);
+      void this.handleCommonErrors(error);
     }
   }
 
@@ -74,7 +74,7 @@ export class CommonService {
         });
     } catch (error) {
       this.logger.error(`ERROR in DELETE : ${stringifyForLog(error)}`);
-      this.handleCommonErrors(error);
+      void this.handleCommonErrors(error);
     }
   }
 

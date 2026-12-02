@@ -426,7 +426,7 @@ export class OrganizationRepository {
         ]
       };
 
-      return this.getOrgInvitationsPagination(query, pageNumber, pageSize);
+      return await this.getOrgInvitationsPagination(query, pageNumber, pageSize);
     } catch (error) {
       this.logger.error(`error: ${JSON.stringify(error)}`);
       throw error;
@@ -944,8 +944,7 @@ export class OrganizationRepository {
   }
 
   private get holderPrimaryDidStore(): IHolderPrimaryDidStore {
-    return (this.prisma as unknown as { oid4vc_holder_primary_did: IHolderPrimaryDidStore })
-      .oid4vc_holder_primary_did;
+    return (this.prisma as unknown as { oid4vc_holder_primary_did: IHolderPrimaryDidStore }).oid4vc_holder_primary_did;
   }
 
   /**

@@ -106,6 +106,13 @@ updates:
         update-types:
           - "minor"
 
+    # changesets/action v2 requires Changesets CLI v3 (this repo uses CLI v2), so a
+    # major bump breaks the Version Packages workflow. Upgrade the CLI first.
+    ignore:
+      - dependency-name: "changesets/action"
+        update-types:
+          - "version-update:semver-major"
+
     labels:
       - "dependencies"
       - "github-actions"

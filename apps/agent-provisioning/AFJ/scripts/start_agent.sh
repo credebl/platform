@@ -214,22 +214,24 @@ if [ $? -eq 0 ]; then
   docker compose -f $FILE_NAME --project-name "${PROJECT_NAME}" up -d
   if [ $? -eq 0 ]; then
 
+    # An agent is ready when it issues a token for the configured API key. `GET /agent` cannot be used:
+    # it answers 401 whenever an API key is set. The old `netstat | grep ADMIN_PORT` guard only sees ports
+    # listening in this container's own network namespace, so it never matched an agent published on the host.
+    agent_ready() {
+      if [ -n "${AGENT_API_KEY}" ]; then
+        agentResponse=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 -X POST -H "authorization: ${AGENT_API_KEY}" "http://${EXTERNAL_IP}:${ADMIN_PORT}/agent/token")
+      else
+        agentResponse=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "http://${EXTERNAL_IP}:${ADMIN_PORT}/agent")
+      fi
+      [ "$agentResponse" = "200" ]
+    }
+
     n=0
     until [ "$n" -ge 6 ]; do
-      if netstat -tln | grep ${ADMIN_PORT} >/dev/null; then
-
-        AGENTURL="http://${EXTERNAL_IP}:${ADMIN_PORT}/agent"
-        agentResponse=$(curl -s -o /dev/null -w "%{http_code}" $AGENTURL)
-
-        if [ "$agentResponse" = "200" ]; then
-          echo "Agent is running" && break
-        else
-          echo "Agent is not running"
-          n=$((n + 1))
-          sleep 10
-        fi
+      if agent_ready; then
+        echo "Agent is running" && break
       else
-        echo "No response from agent"
+        echo "Agent is not running (HTTP ${agentResponse})"
         n=$((n + 1))
         sleep 10
       fi

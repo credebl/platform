@@ -1,6 +1,6 @@
 # api-gateway
 
-## 2.4.0
+## 2.3.1
 
 ### Minor Changes
 

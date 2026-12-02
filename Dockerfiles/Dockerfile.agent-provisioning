@@ -25,16 +25,32 @@ RUN cd libs/prisma-service && npx prisma generate
 # Build the agent-provisioning service
 RUN pnpm run build agent-provisioning
 
-# Drop dev dependencies (same as the other service images)
-RUN pnpm prune --prod
 
-# Stage 2: Create the final image
+# Stage 2: Production-only dependencies.
+# `pnpm prune --prod` left the dev tooling (eslint, jest, typescript, webpack, ...) in node_modules in this
+# workspace (~220 MB), so the runtime tree is installed directly with --prod instead. `prisma` is a prod
+# dependency because every service runs `prisma migrate deploy` at startup.
+FROM node:24-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS prod-deps
+RUN apk update && apk upgrade && apk add --no-cache openssl \
+    && rm -rf /var/cache/apk/* \
+    && npm install -g pnpm@9.15.9 --ignore-scripts
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+RUN pnpm i --frozen-lockfile --prod --ignore-scripts \
+    # pnpm-only bookkeeping that embeds the install time (`prunedAt`); removing it keeps the layer reproducible
+    && rm -f node_modules/.modules.yaml
+COPY libs/prisma-service ./libs/prisma-service
+RUN cd libs/prisma-service && npx prisma generate
+
+# Stage 3: Create the final image
 FROM  node:24-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1
 
 # aws-cli (~210 MB, pulls in Python) is only used by the ECS/Fargate spin-up scripts.
 # Build with --build-arg INSTALL_AWS_CLI=false for on-premise / docker-only deployments.
 ARG INSTALL_AWS_CLI=true
 
+# curl is required by the spin-up scripts' readiness check (`curl .../agent`); the image shipped without it.
 # docker-cli + docker-compose (~61 MB) are enough to drive the host Docker socket;
 # the full `docker` package also ships dockerd/containerd (~225 MB) which is never run here.
 RUN set -eux \
@@ -45,6 +61,7 @@ RUN set -eux \
         docker-cli \
         docker-compose \
         jq \
+        curl \
     && if [ "${INSTALL_AWS_CLI}" = "true" ]; then apk --no-cache add aws-cli; fi \
     && rm -rf /var/cache/apk/* \
     && addgroup -g 1001 -S nodejs \
@@ -65,7 +82,7 @@ RUN mkdir -p ./agent-provisioning/AFJ/endpoints \
 # Copy the compiled code. --chown/--chmod replace the former `chown -R /app` and per-script chmod layers,
 # which duplicated the whole node_modules tree (~750 MB) in the image
 COPY --from=build --chown=nextjs:nodejs /app/dist/apps/agent-provisioning/ ./dist/apps/agent-provisioning/
-COPY --from=build --chown=nextjs:nodejs /app/node_modules ./node_modules
+COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=build --chown=nextjs:nodejs --chmod=755 /app/apps/agent-provisioning/AFJ/scripts ./agent-provisioning/AFJ/scripts
 COPY --from=build --chown=nextjs:nodejs /app/apps/agent-provisioning/AFJ/port-file ./agent-provisioning/AFJ/port-file
 

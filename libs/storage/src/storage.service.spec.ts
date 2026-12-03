@@ -6,6 +6,7 @@ jest.mock('./providers/local-fs-storage.provider', () => ({ LocalFsStorageServic
 jest.mock('./providers/rustfs-storage.provider', () => ({ RustFsStorageService: jest.fn(() => mockRustFs) }));
 jest.mock('./providers/s3-storage.provider', () => ({ S3StorageService: jest.fn(() => mockS3) }));
 
+import { Logger } from '@nestjs/common';
 import { StorageService } from './storage.service';
 
 describe('StorageService', () => {
@@ -32,6 +33,35 @@ describe('StorageService', () => {
 
   afterEach(() => {
     process.env = { ...originalEnv };
+  });
+
+  describe('startup log', () => {
+    const logged = (): string => {
+      const spy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+      new StorageService();
+      const messages = spy.mock.calls.map(([message]) => String(message));
+      spy.mockRestore();
+      return messages.join('\n');
+    };
+
+    it('reports the selected backend', () => {
+      process.env.FILE_STORAGE_TYPE = 'aws';
+      expect(logged()).toContain('File storage backend: aws');
+    });
+
+    it('reports the RustFS endpoint but never its keys', () => {
+      process.env.RUSTFS_ENDPOINT = 'https://files.example.com';
+      process.env.RUSTFS_ACCESS_KEY_ID = 'ACCESS-SHOULD-NOT-APPEAR';
+      process.env.RUSTFS_SECRET_ACCESS_KEY = 'SECRET-SHOULD-NOT-APPEAR';
+      const output = logged();
+      expect(output).toContain('File storage backend: rustfs (endpoint https://files.example.com)');
+      expect(output).not.toContain('SHOULD-NOT-APPEAR');
+    });
+
+    it('shows the default endpoint when RustFS is selected without one', () => {
+      process.env.FILE_STORAGE_TYPE = 'rustfs';
+      expect(logged()).toContain('http://localhost:9000 (default)');
+    });
   });
 
   const delegate = async (): Promise<string> => {

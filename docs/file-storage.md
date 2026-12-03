@@ -28,7 +28,7 @@ The choice is made once at service start. The platform does not fail over betwee
 
 > **If your S3 credentials come from OpenBao** (`ENABLE_BAO=true`), they are not visible to the selection logic, because it reads environment variables only. Set `FILE_STORAGE_TYPE=aws` explicitly in that case, or the platform will pick RustFS.
 
-Check which backend a running service chose by looking at where files land, or by running the smoke test below. There is no startup log line for it.
+Each service logs the backend it chose at startup, for example `File storage backend: aws`, or `File storage backend: rustfs (endpoint https://files.example.com)`. Keys are never logged.
 
 ## Environment variables
 
@@ -73,7 +73,7 @@ Checklist:
 5. **Containers on EC2:** set the instance metadata hop limit to 2 (`aws ec2 modify-instance-metadata-options --instance-id <id> --http-put-response-hop-limit 2 --http-endpoint enabled`). With the default of 1, a container cannot reach the instance role and requests fail with "Could not load credentials from any providers".
 6. **Remove the key variables** from your secret store only after a test passes (see the smoke test below).
 
-Both keys of a pair must be set for static credentials to be used. If only one is set, the platform ignores it and uses the default chain, so a half-configured pair does not fail loudly. Check that no stray key variable is left behind.
+Both keys of a pair must be set for static credentials to be used. If only one is set, the platform ignores it, uses the default chain, and logs a warning that names the two variables. The first time each S3 client is used, the service also logs whether it uses static keys or the default credential chain, and the region. Look for `S3 file-sharing client`, `S3 public client` and `S3 store-object client` lines to confirm the role is in use.
 
 To confirm which identity a running service uses, run `aws sts get-caller-identity` from the same host or container. It prints the role the platform will use.
 

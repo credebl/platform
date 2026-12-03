@@ -147,4 +147,91 @@ describe('S3StorageService', () => {
       'https://my-bucket.s3.ap-south-1.amazonaws.com/logos/logo.png'
     );
   });
+
+  describe('credential mode logging', () => {
+    type Logged = { logger: { log: jest.Mock; warn: jest.Mock } };
+    const spyLogger = (): Logged['logger'] => {
+      const logger = { log: jest.fn(), warn: jest.fn() };
+      (service as unknown as Logged).logger = logger;
+      return logger;
+    };
+    const getClient = (): Promise<S3Client> => (service as unknown as { getS3Client: ClientGetter }).getS3Client();
+
+    it('reports the default credential chain when no keys are set', async () => {
+      mockedFetchSecrets.mockResolvedValue({});
+      process.env.AWS_REGION = 'us-east-1';
+      const logger = spyLogger();
+
+      await getClient();
+
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.log).toHaveBeenCalledWith(expect.stringContaining('default AWS credential chain'));
+      expect(logger.log).toHaveBeenCalledWith(expect.stringContaining('region us-east-1'));
+    });
+
+    it('reports static keys without printing them', async () => {
+      mockedFetchSecrets.mockResolvedValue({});
+      process.env.AWS_REGION = 'us-east-1';
+      process.env.AWS_ACCESS_KEY = 'AKIA-SHOULD-NOT-APPEAR';
+      process.env.AWS_SECRET_KEY = 'SECRET-SHOULD-NOT-APPEAR';
+      const logger = spyLogger();
+
+      await getClient();
+
+      expect(logger.log).toHaveBeenCalledWith(expect.stringContaining('static access keys'));
+      const output = JSON.stringify([...logger.log.mock.calls, ...logger.warn.mock.calls]);
+      expect(output).not.toContain('SHOULD-NOT-APPEAR');
+    });
+
+    it('warns, naming both variables, when only one key of the pair is set', async () => {
+      mockedFetchSecrets.mockResolvedValue({});
+      process.env.AWS_REGION = 'us-east-1';
+      process.env.AWS_ACCESS_KEY = 'AKIA-SHOULD-NOT-APPEAR';
+      const logger = spyLogger();
+
+      await getClient();
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      const [[message]] = logger.warn.mock.calls as string[][];
+      expect(message).toContain('AWS_ACCESS_KEY');
+      expect(message).toContain('AWS_SECRET_KEY');
+      expect(message).not.toContain('SHOULD-NOT-APPEAR');
+      // the half-set pair is ignored, so no static credentials are passed
+      expect(MockedS3).toHaveBeenCalledWith({ region: 'us-east-1' });
+    });
+
+    it('also warns when only the secret is set', async () => {
+      mockedFetchSecrets.mockResolvedValue({});
+      process.env.AWS_SECRET_KEY = 'SECRET-SHOULD-NOT-APPEAR';
+      const logger = spyLogger();
+
+      await getClient();
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('logs once per client, not on every call', async () => {
+      mockedFetchSecrets.mockResolvedValue({});
+      process.env.AWS_ACCESS_KEY = 'half';
+      const logger = spyLogger();
+
+      await getClient();
+      await getClient();
+      await getClient();
+
+      expect(logger.log).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('tracks the three clients separately', async () => {
+      mockedFetchSecrets.mockResolvedValue({});
+      const logger = spyLogger();
+
+      await getClient();
+      await (service as unknown as { getPublicS3Client: ClientGetter }).getPublicS3Client();
+      await (service as unknown as { getStoreObjectS3Client: ClientGetter }).getStoreObjectS3Client();
+
+      expect(logger.log).toHaveBeenCalledTimes(3);
+    });
+  });
 });

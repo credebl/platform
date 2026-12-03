@@ -271,30 +271,30 @@ describe('C. known gaps in version validation (flip to `it` when fixed)', () => 
   const v2 = (extra: Record<string, unknown>): Record<string, unknown> => ({ '@context': [VC_CONTEXT_V2], validFrom: '2026-01-01T00:00:00Z', ...extra });
 
   // S1: the base context must be the first item and must not be mixed with the other version's
-  it.failing('S1 rejects a v2 credential whose base context is not first', () => {
+  it('S1 rejects a v2 credential whose base context is not first', () => {
     expect(getCredentialVersionProblems(v2({ '@context': ['https://example.org/x', VC_CONTEXT_V2] }), 'v2')).not.toEqual([]);
   });
 
-  it.failing('S1 rejects mixed 1.1 and 2.0 base contexts', () => {
+  it('S1 rejects mixed 1.1 and 2.0 base contexts', () => {
     expect(getCredentialVersionProblems(v2({ '@context': [VC_CONTEXT_V2, VC_CONTEXT_V1] }), 'v2')).not.toEqual([]);
   });
 
   // S2: inline context objects must survive
-  it.failing('S2 keeps inline @context objects when building a context', () => {
+  it('S2 keeps inline @context objects when building a context', () => {
     const inline = { ex: 'https://example.org/' };
 
     expect(buildCredentialContext([VC_CONTEXT_V2, inline as never, SCHEMA_URL], 'v2')).toContainEqual(inline);
   });
 
   // S3: validFrom is a business date, not an issue time
-  it.failing('S3 keeps a past validFrom when refreshing a v2 credential', () => {
+  it('S3 keeps a past validFrom when refreshing a v2 credential', () => {
     const refreshed = withRefreshedValidityDates({ '@context': [VC_CONTEXT_V2], validFrom: '2020-01-01T00:00:00Z' }, 'v2');
 
     expect(refreshed.validFrom).toBe('2020-01-01T00:00:00Z');
   });
 
   // S4: VC 1.1 must not carry VC 2.0 validity fields
-  it.failing('S4 rejects validFrom and validUntil on a v1.1 credential', () => {
+  it('S4 rejects validFrom and validUntil on a v1.1 credential', () => {
     const problems = getCredentialVersionProblems(
       { '@context': [VC_CONTEXT_V1], issuanceDate: '2026-01-01T00:00:00Z', validFrom: '2026-01-01T00:00:00Z', validUntil: '2027-01-01T00:00:00Z' },
       'v1.1'
@@ -304,7 +304,7 @@ describe('C. known gaps in version validation (flip to `it` when fixed)', () => 
   });
 
   // S5: minimal v2 shape
-  it.failing('S5 rejects a v2 credential without type, issuer or credentialSubject', () => {
+  it('S5 rejects a v2 credential without type, issuer or credentialSubject', () => {
     expect(getCredentialVersionProblems({ '@context': [VC_CONTEXT_V2] }, 'v2')).not.toEqual([]);
   });
 });

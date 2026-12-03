@@ -9,6 +9,7 @@ export const DEFAULT_VC_VERSION: VCVersion = 'v1.1';
 export type CredentialSubject = Record<string, unknown> | Record<string, unknown>[];
 
 /** JSON-LD allows context entries to be plain strings or inline context objects. */
+export type CredentialContextEntry = string | Record<string, unknown>;
 export type CredentialContextValue = string | (string | Record<string, unknown>)[];
 
 /**
@@ -145,21 +146,36 @@ export function buildCredentialContext(
   existingContext: CredentialContextValue | undefined,
   version: VCVersion,
   schemaLedgerId?: string
-): string[] {
+): CredentialContextEntry[] {
   const baseContext = VCContext.getBaseContext(version);
   const conflictingContext = 'v2' === version ? VC_CONTEXT_V1 : VC_CONTEXT_V2;
 
-  const contextArray = toContextArray(existingContext).filter(
-    (context): context is string => 'string' === typeof context && context !== baseContext && context !== conflictingContext
-  );
+  // Inline context objects are kept in their original order; only the two base contexts are normalised
+  // and repeated URLs are dropped.
+  const seen = new Set<string>();
+  const contextArray = toContextArray(existingContext).filter((context) => {
+    if ('string' !== typeof context) {
+      return true;
+    }
+    if (context === baseContext || context === conflictingContext || seen.has(context)) {
+      return false;
+    }
+    seen.add(context);
+    return true;
+  });
 
   const isUsableSchemaReference =
     schemaLedgerId &&
     schemaLedgerId !== baseContext &&
     !schemaLedgerId.startsWith('https://www.w3.org/') &&
-    !contextArray.includes(schemaLedgerId);
+    !seen.has(schemaLedgerId);
 
   return isUsableSchemaReference ? [baseContext, ...contextArray, schemaLedgerId] : [baseContext, ...contextArray];
+}
+
+/** Keeps only the URL entries of a context, for places that cannot carry inline context objects (issuer metadata). */
+export function contextUrlsOnly(context: CredentialContextEntry[]): string[] {
+  return context.filter((entry): entry is string => 'string' === typeof entry);
 }
 
 /**
@@ -254,22 +270,44 @@ export function getCredentialVersionProblems(
     return problems;
   }
 
+  const base = VCContext.getBaseContext(version);
+  const other = 'v2' === version ? VC_CONTEXT_V1 : VC_CONTEXT_V2;
+  const label = 'v2' === version ? 'VC 2.0' : 'VC 1.1';
+
+  if (!hasContextValue(contexts, base)) {
+    problems.push(`@context must include ${base} for ${label}`);
+  } else if (base !== contexts[0]) {
+    problems.push(`@context must start with ${base} for ${label}`);
+  }
+  if (hasContextValue(contexts, other)) {
+    problems.push(`@context must not include ${other} for ${label}`);
+  }
+
   if ('v2' === version) {
-    if (!hasContextValue(contexts, VC_CONTEXT_V2)) {
-      problems.push(`@context must include ${VC_CONTEXT_V2} for VC 2.0`);
-    }
     if (credential.issuanceDate) {
       problems.push('issuanceDate is not part of VC 2.0, use validFrom instead');
     }
     if (credential.expirationDate) {
       problems.push('expirationDate is not part of VC 2.0, use validUntil instead');
     }
-  } else {
-    if (!hasContextValue(contexts, VC_CONTEXT_V1)) {
-      problems.push(`@context must include ${VC_CONTEXT_V1} for VC 1.1`);
+    if (!Array.isArray(credential.type) || !credential.type.includes('VerifiableCredential')) {
+      problems.push('type must include VerifiableCredential for VC 2.0');
     }
+    if (!credential.issuer) {
+      problems.push('issuer is required for VC 2.0');
+    }
+    if (!credential.credentialSubject || (Array.isArray(credential.credentialSubject) && 0 === credential.credentialSubject.length)) {
+      problems.push('credentialSubject is required for VC 2.0');
+    }
+  } else {
     if (!credential.issuanceDate) {
       problems.push('issuanceDate is required for VC 1.1');
+    }
+    if (credential.validFrom) {
+      problems.push('validFrom is not part of VC 1.1, use issuanceDate instead');
+    }
+    if (credential.validUntil) {
+      problems.push('validUntil is not part of VC 1.1, use expirationDate instead');
     }
   }
 
@@ -303,8 +341,8 @@ export function resolveSchemaReference(credential: VersionedCredentialLike | und
 /**
  * Returns a copy of the credential with the validity dates of the requested version.
  *
- * Past start dates are refreshed to "now" (the original behaviour for re-used offers), while
- * future start dates are preserved so a credential that is not valid yet is not silently made
+ * A past `issuanceDate` (VC 1.1) is refreshed to "now" (the original behaviour for re-used offers); `validFrom`
+ * (VC 2.0) is kept as given. Future start dates are preserved so a credential that is not valid yet is not silently made
  * valid today.
  */
 export function withRefreshedValidityDates<T extends VersionedCredentialLike>(
@@ -322,7 +360,10 @@ export function withRefreshedValidityDates<T extends VersionedCredentialLike>(
   delete refreshed.validUntil;
 
   if (start) {
-    const shouldRefresh = isPastOrToday(start, now) && toDateOnly(start) !== toDateOnly(now.toISOString());
+    // issuanceDate records when the credential was issued, so a past value is refreshed. validFrom is the
+    // moment the credential becomes valid (a business date, often back-dated), so VC 2.0 keeps it as given.
+    const shouldRefresh =
+      'v2' !== version && isPastOrToday(start, now) && toDateOnly(start) !== toDateOnly(now.toISOString());
     const value = shouldRefresh ? now.toISOString() : start;
     refreshed['v2' === version ? 'validFrom' : 'issuanceDate'] = value;
   }
@@ -332,4 +373,16 @@ export function withRefreshedValidityDates<T extends VersionedCredentialLike>(
   }
 
   return refreshed as T;
+}
+
+/** Proof types that can secure a VC 2.0 JSON-LD credential: the VC 2.0 context only defines Data Integrity proofs. */
+export const VC_V2_PROOF_TYPES = ['DataIntegrityProof'] as const;
+
+export function getProofTypeProblems(proofType: unknown, version: VCVersion): string[] {
+  if ('v2' !== version || undefined === proofType) {
+    return [];
+  }
+  return (VC_V2_PROOF_TYPES as readonly unknown[]).includes(proofType)
+    ? []
+    : [`proofType "${String(proofType)}" cannot secure a VC 2.0 credential, use ${VC_V2_PROOF_TYPES.join(' or ')}`];
 }

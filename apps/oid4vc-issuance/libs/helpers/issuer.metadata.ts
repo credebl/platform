@@ -11,7 +11,7 @@ import {
   SdJwtTemplate
 } from 'apps/oid4vc-issuance/interfaces/oid4vc-template.interfaces';
 import { CredentialFormat } from '@credebl/enum/enum';
-import { buildCredentialContext, getTemplateVcVersion } from '@credebl/common/vc';
+import { buildCredentialContext, contextUrlsOnly, getTemplateVcVersion } from '@credebl/common/vc';
 
 type AttributeDisplay = { name: string; locale: string };
 
@@ -302,7 +302,8 @@ export function buildMdocCredentialConfig(name: string, template: MdocTemplate):
 }
 
 function getTemplateCredentialContext(template: SdJwtTemplate): string[] {
-  return buildCredentialContext(template.context, getTemplateVcVersion(template));
+  // OID4VCI issuer metadata lists context URLs only
+  return contextUrlsOnly(buildCredentialContext(template.context, getTemplateVcVersion(template)));
 }
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type

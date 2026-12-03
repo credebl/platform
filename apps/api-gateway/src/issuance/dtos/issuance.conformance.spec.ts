@@ -6,13 +6,15 @@ import { OOBCredentialDtoWithEmail } from './issuance.dto';
 
 /**
  * API-boundary conformance tests: what the gateway accepts or rejects for each requested VC version.
- * Cases under "known gaps" use `it.failing` (they pass today and fail once the gap is fixed, at
- * which point switch them to `it`). See the PR #1799 review, findings B2, B3 and S1 to S5.
+ * Only B2 is still a known gap and uses `it.failing` (passes today, fails once fixed; then switch it to `it`).
+ * See the PR #1799 review, findings B2, B3 and S1 to S5, S10.
  */
 
 const ISSUER = { id: 'did:example:issuer' };
 const SUBJECT = { id: 'did:example:subject' };
 const legacyOptions = { proofType: 'Ed25519Signature2018', proofPurpose: 'assertionMethod' };
+const dataIntegrityOptions = { proofType: 'DataIntegrityProof', proofPurpose: 'assertionMethod' };
+const optionsFor = (version: string | undefined): typeof legacyOptions => ('v2' === version ? dataIntegrityOptions : legacyOptions);
 
 const v11 = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
   '@context': [VC_CONTEXT_V1],
@@ -31,7 +33,7 @@ const v2 = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
   ...extra
 });
 
-async function createOffer(version: string | undefined, credential: Record<string, unknown>, options = legacyOptions): Promise<ValidationError[]> {
+async function createOffer(version: string | undefined, credential: Record<string, unknown>, options = optionsFor(version)): Promise<ValidationError[]> {
   return validate(
     plainToInstance(IssueCredentialDto, {
       ...(version ? { version } : {}),
@@ -44,7 +46,7 @@ async function bulkEmail(version: string | undefined, credential: Record<string,
   return validate(
     plainToInstance(OOBCredentialDtoWithEmail, {
       ...(version ? { version } : {}),
-      credentialOffer: [{ emailId: 'a@example.com', credential, options: legacyOptions }]
+      credentialOffer: [{ emailId: 'a@example.com', credential, options: optionsFor(version) }]
     })
   );
 }
@@ -83,38 +85,38 @@ describe('API boundary: version × credential shape matrix', () => {
   });
 });
 
-describe('API boundary: known gaps (flip to `it` when fixed)', () => {
+describe('API boundary: remaining known gaps (flip to `it` when fixed)', () => {
   // B2: the agent cannot issue VCDM 2.0 over DIDComm JSON-LD, so fail early instead of at the holder request
   it.failing('B2 rejects v2 create-offer over DIDComm JSON-LD until the agent supports it', async () => {
-    expect(accepted(await createOffer('v2', v2(), { proofType: 'DataIntegrityProof', proofPurpose: 'assertionMethod' }))).toBe(false);
+    expect(accepted(await createOffer('v2', v2(), dataIntegrityOptions))).toBe(false);
   });
 
   // B3: the VC 2.0 context does not define legacy linked-data suites
-  it.failing('B3 rejects a legacy linked-data proofType for a v2 credential', async () => {
+  it('B3 rejects a legacy linked-data proofType for a v2 credential', async () => {
     expect(accepted(await createOffer('v2', v2(), legacyOptions))).toBe(false);
   });
 
   // S10: the Issuer DTO only accepts an object, but VC 1.1 and 2.0 both allow a plain URL string
-  it.failing('S10 accepts a string issuer for a v2 credential', async () => {
+  it('S10 accepts a string issuer for a v2 credential', async () => {
     expect(accepted(await createOffer('v2', v2({ issuer: 'did:example:issuer' })))).toBe(true);
   });
 
   // S1
-  it.failing('S1 rejects mixed 1.1 and 2.0 contexts', async () => {
+  it('S1 rejects mixed 1.1 and 2.0 contexts', async () => {
     expect(accepted(await createOffer('v2', v2({ '@context': [VC_CONTEXT_V2, VC_CONTEXT_V1] })))).toBe(false);
   });
 
   // S4
-  it.failing('S4 rejects validFrom on a v1.1 credential', async () => {
+  it('S4 rejects validFrom on a v1.1 credential', async () => {
     expect(accepted(await createOffer('v1.1', v11({ validFrom: '2026-01-01T00:00:00.000Z' })))).toBe(false);
   });
 
   // S5
-  it.failing('S5 rejects a v2 credential without issuer', async () => {
+  it('S5 rejects a v2 credential without issuer', async () => {
     expect(accepted(await createOffer('v2', v2({ issuer: undefined })))).toBe(false);
   });
 
-  it.failing('S5 rejects a v2 credential whose type lacks VerifiableCredential', async () => {
+  it('S5 rejects a v2 credential whose type lacks VerifiableCredential', async () => {
     expect(accepted(await createOffer('v2', v2({ type: ['Degree'] })))).toBe(false);
   });
 });

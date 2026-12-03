@@ -21,11 +21,12 @@ const v11Credential = {
 };
 
 const options = { proofType: 'Ed25519Signature2018', proofPurpose: 'assertionMethod' };
+const v2Options = { proofType: 'DataIntegrityProof', proofPurpose: 'assertionMethod' };
 
 function buildIssueCredentialDto(version: string, credential: Record<string, unknown>): IssueCredentialDto {
   return plainToInstance(IssueCredentialDto, {
     version,
-    credentialData: [{ connectionId: 'connection-id', credential, options }]
+    credentialData: [{ connectionId: 'connection-id', credential, options: 'v2' === version ? v2Options : options }]
   });
 }
 
@@ -73,7 +74,7 @@ describe('OOBCredentialDtoWithEmail VC version validation', () => {
   function buildOobDto(version: string, credential: Record<string, unknown>): OOBCredentialDtoWithEmail {
     return plainToInstance(OOBCredentialDtoWithEmail, {
       version,
-      credentialOffer: [{ emailId: 'user@example.com', credential, options }]
+      credentialOffer: [{ emailId: 'user@example.com', credential, options: 'v2' === version ? v2Options : options }]
     });
   }
 

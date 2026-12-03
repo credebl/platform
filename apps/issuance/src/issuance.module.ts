@@ -9,7 +9,6 @@ import { IssuanceRepository } from './issuance.repository';
 import { IssuanceService } from './issuance.service';
 import { getNatsOptions } from '@credebl/common/nats.config';
 import { OutOfBandIssuance } from '../templates/out-of-band-issuance.template';
-import { EmailDto } from '@credebl/common/dtos/email.dto';
 import { BullModule } from '@nestjs/bull';
 import { CacheModule } from '@nestjs/cache-manager';
 import { BulkIssuanceProcessor } from './issuance.processor';
@@ -63,7 +62,6 @@ import { StatusListAllocatorService } from '@credebl/status-list';
     PrismaService,
     Logger,
     OutOfBandIssuance,
-    EmailDto,
     BulkIssuanceProcessor,
     StorageService,
     NATSClient,

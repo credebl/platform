@@ -35,6 +35,7 @@ import {
   ICreateTenant,
   IAgentStatus,
   ICreateOrgAgent,
+  IOrgAgent,
   IOrgAgentsResponse,
   IProofPresentation,
   IAgentProofRequest,
@@ -92,6 +93,7 @@ import { CreateVerifier, UpdateVerifier } from '@credebl/common/interfaces/oid4v
 @Injectable()
 @WebSocketGateway()
 export class AgentServiceService {
+  private static readonly STALE_WALLET_STUB_MS = 5 * 60 * 1000;
   private readonly logger = new Logger('AgentServiceService');
 
   constructor(
@@ -725,6 +727,35 @@ export class AgentServiceService {
   }
 
   /**
+   * A shared wallet record that was reserved (status WALLET_CREATED) but never completed has no agent type,
+   * tenant or key. Only treat it as stale after a grace period so an attempt still in flight is not removed.
+   */
+  private isStaleWalletStub(orgAgent: IOrgAgent | null | undefined): boolean {
+    if (!orgAgent?.id || AgentSpinUpStatus.WALLET_CREATED !== orgAgent.agentSpinUpStatus) {
+      return false;
+    }
+    const isIncomplete = !orgAgent.orgAgentTypeId && !orgAgent.tenantId;
+    const ageMs = Date.now() - new Date(orgAgent.createDateTime).getTime();
+    return isIncomplete && ageMs > AgentServiceService.STALE_WALLET_STUB_MS;
+  }
+
+  /**
+   * Decrypts the platform admin agent api key, failing with an actionable message when it is missing or unreadable
+   */
+  private async getPlatformAdminApiKey(platformAdminSpinnedUp: IOrgAgentsResponse): Promise<string> {
+    const encryptedKey = platformAdminSpinnedUp?.org_agents?.[0]?.apiKey;
+    if (!encryptedKey) {
+      throw new BadRequestException(ResponseMessages.agent.error.platformAdminApiKeyInvalid);
+    }
+    try {
+      return await this.commonService.decryptPassword(encryptedKey);
+    } catch (error) {
+      this.logger.error(`Platform admin agent api key could not be decrypted: ${error?.message}`);
+      throw new BadRequestException(ResponseMessages.agent.error.platformAdminApiKeyInvalid);
+    }
+  }
+
+  /**
    * Create tenant (Shared agent)
    * @param payload
    * @param user
@@ -734,7 +765,11 @@ export class AgentServiceService {
     try {
       const getOrgAgent = await this.agentServiceRepository.getAgentDetails(payload.orgId);
 
-      if (AgentSpinUpStatus.WALLET_CREATED === getOrgAgent?.agentSpinUpStatus) {
+      if (this.isStaleWalletStub(getOrgAgent)) {
+        // A previous attempt failed after reserving the row and never completed: remove it so the wallet can be retried
+        this.logger.warn(`Removing stale incomplete wallet record for org ${payload.orgId}`);
+        await this.agentServiceRepository.removeOrgAgent(getOrgAgent.id);
+      } else if (AgentSpinUpStatus.WALLET_CREATED === getOrgAgent?.agentSpinUpStatus) {
         this.logger.error(`Your wallet is already created.`);
         throw new ConflictException(ResponseMessages.agent.error.walletAlreadyCreated, {
           cause: new Error(),
@@ -835,6 +870,12 @@ export class AgentServiceService {
       // POST /orgs/:orgId/connections once the wallet is ready, so a failure there cannot block wallet setup.
       return orgAgentDetails;
     } catch (error) {
+      if (agentProcess?.id) {
+        // The record reserved above was never completed: remove it so the organization can retry
+        await this.agentServiceRepository.removeOrgAgent(agentProcess.id).catch((removeError) => {
+          this.logger.error(`Unable to remove incomplete wallet record ${agentProcess.id}: ${removeError?.message}`);
+        });
+      }
       void this.handleError(error, payload.clientSocketId);
       throw error;
     }
@@ -851,8 +892,8 @@ export class AgentServiceService {
         CommonConstants.PLATFORM_ADMIN_ORG
       );
 
-      const getPlatformAgentEndPoint = platformAdminSpinnedUp.org_agents[0].agentEndPoint;
-      const getDcryptedToken = await this.commonService.decryptPassword(platformAdminSpinnedUp?.org_agents[0].apiKey);
+      const getPlatformAgentEndPoint = platformAdminSpinnedUp?.org_agents?.[0]?.agentEndPoint;
+      const getDcryptedToken = await this.getPlatformAdminApiKey(platformAdminSpinnedUp);
 
       const { label } = payload;
       const createTenantOptions = {
@@ -1307,7 +1348,7 @@ export class AgentServiceService {
     delete WalletSetupPayload.orgId;
     delete WalletSetupPayload.ledgerId;
 
-    const getDcryptedToken = await this.commonService.decryptPassword(platformAdminSpinnedUp?.org_agents[0].apiKey);
+    const getDcryptedToken = await this.getPlatformAdminApiKey(platformAdminSpinnedUp);
     const walletResponseDetails = await this._createTenantWallet(
       walletLabel,
       platformAdminSpinnedUp.org_agents[0].agentEndPoint,

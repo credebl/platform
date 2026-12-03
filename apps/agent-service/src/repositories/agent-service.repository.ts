@@ -331,7 +331,11 @@ export class AgentServiceRepository {
             orgId
           },
           select: {
-            agentSpinUpStatus: true
+            id: true,
+            agentSpinUpStatus: true,
+            orgAgentTypeId: true,
+            tenantId: true,
+            createDateTime: true
           }
         });
       }

@@ -407,6 +407,8 @@ export const ResponseMessages = {
       alreadySpinUp: 'Agent already spun up',
       agentUrl: 'Agent url not exist',
       apiKeyNotExist: 'API key is not found',
+      platformAdminApiKeyInvalid:
+        'Platform admin agent API key is missing or cannot be decrypted. Check CRYPTO_PRIVATE_KEY and the platform admin agent configuration',
       walletNotDeleted: 'Wallet is not deleted, Please check',
       seedChar: 'seed must be at most 32 characters',
       validWalletName: 'Please enter valid wallet name. It allows only alphanumeric values',

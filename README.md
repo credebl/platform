@@ -99,6 +99,8 @@ This starts an OpenBao server on `http://127.0.0.1:8200` with single-node raft s
 > ```
 >
 > Then point the `openbao_data` volume in `docker-compose.openbao.yml` at `platform_openbao_raft` (`name:`), start the stack and unseal with your existing unseal key. Secrets, policies and AppRole credentials carry over.
+>
+> Running OpenBao on AWS ECS? See [docs/openbao-ecs.md](docs/openbao-ecs.md).
 
 ### • Provision the server
 

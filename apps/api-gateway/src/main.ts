@@ -73,7 +73,7 @@ async function bootstrap(): Promise<void> {
   const options = new DocumentBuilder()
     .setTitle(`${process.env.PLATFORM_NAME}`)
     .setDescription(`${process.env.PLATFORM_NAME} Platform APIs`)
-    .setVersion('1.0')
+    .setVersion(process.env.API_GATEWAY_VERSION || '1.0')
     .addBearerAuth()
     .addServer('/')
     .addServer(`${process.env.PUBLIC_DEV_API_URL}`)
@@ -175,7 +175,15 @@ async function bootstrap(): Promise<void> {
 
   // Use custom updatable global pipes
   const reflector = app.get(Reflector);
-  app.useGlobalPipes(new UpdatableValidationPipe(reflector, { whitelist: true, transform: true }));
+  // Do not echo the rejected value back: a validation error on a key import request would otherwise return the
+  // private key in the response body.
+  app.useGlobalPipes(
+    new UpdatableValidationPipe(reflector, {
+      whitelist: true,
+      transform: true,
+      validationError: { target: false, value: false }
+    })
+  );
   app.use(
     helmet({
       xssFilter: true

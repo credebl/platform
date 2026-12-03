@@ -3,8 +3,12 @@ import { PrismaService } from '@credebl/prisma-service';
 import { CloudWalletType } from '@credebl/enum/enum';
 // eslint-disable-next-line camelcase
 import { cloud_wallet_user_info, user } from '@prisma/client';
-import { ICloudWalletDetails, IGetStoredWalletInfo, IStoredWalletDetails, IStoreWalletInfo } from '@credebl/common/interfaces/cloud-wallet.interface';
-
+import {
+  ICloudWalletDetails,
+  IGetStoredWalletInfo,
+  IStoredWalletDetails,
+  IStoreWalletInfo
+} from '@credebl/common/interfaces/cloud-wallet.interface';
 
 @Injectable()
 export class CloudWalletRepository {
@@ -13,7 +17,6 @@ export class CloudWalletRepository {
     private readonly logger: Logger
   ) {}
 
- 
   // eslint-disable-next-line camelcase
   async getCloudWalletDetails(type: CloudWalletType): Promise<cloud_wallet_user_info> {
     try {
@@ -25,6 +28,20 @@ export class CloudWalletRepository {
       return agentDetails;
     } catch (error) {
       this.logger.error(`Error in getCloudWalletBaseAgentDetails: ${error.message}`);
+      throw error;
+    }
+  }
+
+  // eslint-disable-next-line camelcase
+  async getCloudBaseWallet(): Promise<cloud_wallet_user_info> {
+    try {
+      return await this.prisma.cloud_wallet_user_info.findFirst({
+        where: {
+          type: CloudWalletType.BASE_WALLET
+        }
+      });
+    } catch (error) {
+      this.logger.error(`Error in getCloudBaseWallet: ${error}`);
       throw error;
     }
   }
@@ -46,7 +63,18 @@ export class CloudWalletRepository {
   // eslint-disable-next-line camelcase
   async storeCloudWalletDetails(cloudWalletDetails: ICloudWalletDetails): Promise<IStoredWalletDetails> {
     try {
-      const {label, lastChangedBy, tenantId, type, userId, agentApiKey, agentEndpoint, email, key, connectionImageUrl} = cloudWalletDetails;
+      const {
+        label,
+        lastChangedBy,
+        tenantId,
+        type,
+        userId,
+        agentApiKey,
+        agentEndpoint,
+        email,
+        key,
+        connectionImageUrl
+      } = cloudWalletDetails;
 
       return await this.prisma.cloud_wallet_user_info.create({
         data: {
@@ -70,7 +98,6 @@ export class CloudWalletRepository {
           tenantId: true,
           label: true,
           lastChangedDateTime: true
-          
         }
       });
     } catch (error) {
@@ -80,16 +107,16 @@ export class CloudWalletRepository {
   }
 
   // eslint-disable-next-line camelcase
-  async getCloudWalletInfo(email: string): Promise<cloud_wallet_user_info> {
+  async getCloudSubWallet(userId: string): Promise<cloud_wallet_user_info> {
     try {
-      const walletInfoData = await this.prisma.cloud_wallet_user_info.findUnique({
+      return await this.prisma.cloud_wallet_user_info.findFirst({
         where: {
-          email
+          userId,
+          type: CloudWalletType.SUB_WALLET
         }
       });
-      return walletInfoData;
     } catch (error) {
-      this.logger.error(`Error in getCloudWalletInfo: ${error}`);
+      this.logger.error(`Error in getCloudSubWallet: ${error}`);
       throw error;
     }
   }
@@ -110,7 +137,7 @@ export class CloudWalletRepository {
         },
         select: {
           id: true,
-          email: true, 
+          email: true,
           type: true,
           userId: true,
           agentEndpoint: true
@@ -119,21 +146,6 @@ export class CloudWalletRepository {
       return walletInfoData;
     } catch (error) {
       this.logger.error(`Error in storeCloudWalletInfo: ${error}`);
-      throw error;
-    }
-  }
-
-  // eslint-disable-next-line camelcase
-  async getCloudSubWallet(userId: string): Promise<cloud_wallet_user_info> {
-    try {
-      const cloudSubWalletDetails = await this.prisma.cloud_wallet_user_info.findFirstOrThrow({
-        where: {
-          userId
-        }
-      });
-      return cloudSubWalletDetails;
-    } catch (error) {
-      this.logger.error(`Error in getCloudSubWallet: ${error}`);
       throw error;
     }
   }

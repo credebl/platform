@@ -42,8 +42,11 @@ import { Roles } from '../authz/decorators/roles.decorator';
 import { OrgRoles } from 'libs/org-roles/enums';
 import { OrgRolesGuard } from '../authz/guards/org-roles.guard';
 import { Validator } from '@credebl/common/validator';
+import { CommonConstants } from '@credebl/common/common.constant';
 import { CreateWalletDto } from './dto/create-wallet.dto';
 import { CreateNewDidDto } from './dto/create-new-did.dto';
+import { CreateDidImportSessionDto } from './dto/create-did.dto';
+import { ImportDidX509Dto } from './dto/import-did-x509.dto';
 import { AgentSpinupValidator, TrimStringParamPipe } from '@credebl/common/cast.helper';
 import { AgentConfigureDto } from './dto/agent-configure.dto';
 import { UnauthorizedErrorDto } from '../dtos/unauthorized-error.dto';
@@ -345,6 +348,110 @@ export class AgentController {
     };
 
     return res.status(HttpStatus.CREATED).json(finalResponse);
+  }
+
+  /**
+   * Create a single-use key import session. The client encrypts the private key to the returned public key and sends
+   * only the envelope to the create DID endpoint, so plaintext key material never crosses the gateway or NATS.
+   * @param orgId The ID of the organization
+   * @param createDidImportSessionDto The DID method the key is imported for
+   * @returns The session id, expiry and public key
+   */
+  @Post('/orgs/:orgId/agents/did/import/session')
+  @ApiOperation({
+    summary: 'Create a DID key import session',
+    description:
+      'Returns a single-use public key and session id. Encrypt the existing private key to the public key and send the resulting JWE envelope as encryptedKey when creating the DID.'
+  })
+  @UseGuards(AuthGuard('jwt'), OrgRolesGuard)
+  @Roles(OrgRoles.OWNER, OrgRoles.ADMIN, OrgRoles.ISSUER)
+  @ApiResponse({ status: HttpStatus.CREATED, description: 'Success', type: ApiResponseDto })
+  async createDidImportSession(
+    @Param('orgId') orgId: string,
+    @Body() createDidImportSessionDto: CreateDidImportSessionDto,
+    @Res() res: Response
+  ): Promise<Response> {
+    const session = await this.agentService.createDidImportSession(orgId, createDidImportSessionDto.method);
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+
+    const finalResponse: IResponse = {
+      statusCode: HttpStatus.CREATED,
+      message: ResponseMessages.agent.success.createDidImportSession,
+      data: session
+    };
+
+    return res.status(HttpStatus.CREATED).json(finalResponse);
+  }
+
+  /**
+   * Import a CA issued certificate chain and its leaf private key as a did:x509
+   * @param orgId The ID of the organization
+   * @param importDidX509Dto The certificate chain, private key and optional policies
+   * @returns The imported DID details
+   */
+  @Post('/orgs/:orgId/agents/did/x509/import')
+  @ApiOperation({
+    summary: 'Import did:x509',
+    description:
+      'Import a CA issued certificate chain (leaf first) and its leaf private key as a did:x509 in the organization wallet'
+  })
+  @UseGuards(AuthGuard('jwt'), OrgRolesGuard)
+  @Roles(OrgRoles.OWNER, OrgRoles.ADMIN, OrgRoles.ISSUER)
+  @ApiResponse({ status: HttpStatus.CREATED, description: 'Success', type: ApiResponseDto })
+  async importDidX509(
+    @Param('orgId') orgId: string,
+    @Body() importDidX509Dto: ImportDidX509Dto,
+    @User() user: user,
+    @Res() res: Response
+  ): Promise<Response> {
+    const didDetails = await this.agentService.importDidX509(importDidX509Dto, orgId, user);
+
+    const finalResponse: IResponse = {
+      statusCode: HttpStatus.CREATED,
+      message: ResponseMessages.agent.success.importDidX509,
+      data: didDetails
+    };
+
+    return res.status(HttpStatus.CREATED).json(finalResponse);
+  }
+
+  /**
+   * Get the certificate chain stored with a did:x509 of the organization
+   * @param orgId The ID of the organization
+   * @param did The did:x509
+   * @returns The stored certificate chain
+   */
+  @Get('/orgs/:orgId/agents/did/x509/chain/:did')
+  @ApiOperation({
+    summary: 'Get did:x509 certificate chain',
+    description: 'Get the certificate chain stored with a did:x509 imported into the organization wallet'
+  })
+  @UseGuards(AuthGuard('jwt'), OrgRolesGuard)
+  @Roles(OrgRoles.OWNER, OrgRoles.ADMIN, OrgRoles.ISSUER, OrgRoles.VERIFIER)
+  @ApiResponse({ status: HttpStatus.OK, description: 'Success', type: ApiResponseDto })
+  async getDidX509Chain(
+    @Param('orgId') orgId: string,
+    @Param('did') did: string,
+    @Res() res: Response
+  ): Promise<Response> {
+    if (!did?.startsWith(CommonConstants.DID_X509_PREFIX)) {
+      throw new BadRequestException(ResponseMessages.agent.error.didX509Invalid, {
+        cause: new Error(),
+        description: ResponseMessages.errorMessages.badRequest
+      });
+    }
+
+    const chain = await this.agentService.getDidX509Chain(orgId, did);
+
+    const finalResponse: IResponse = {
+      statusCode: HttpStatus.OK,
+      message: ResponseMessages.agent.success.getDidX509Chain,
+      data: chain
+    };
+
+    return res.status(HttpStatus.OK).json(finalResponse);
   }
 
   /**

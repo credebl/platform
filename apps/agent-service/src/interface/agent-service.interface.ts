@@ -80,11 +80,15 @@ export interface IWallet {
 }
 
 export interface IDidCreate {
-  keyType: KeyType;
-  seed: string;
+  keyType?: KeyType;
+  seed?: string;
   domain?: string;
   network?: string;
   privatekey?: string;
+  privateKey?: string;
+  privateKeyJwk?: Record<string, unknown>;
+  passphrase?: string;
+  encryptedKey?: { sessionId: string; jwe: string };
   endpoint?: string;
   method: string;
   did?: string;
@@ -92,6 +96,23 @@ export interface IDidCreate {
   endorserDid?: string;
   isPrimaryDid?: boolean;
 }
+export interface IDidX509Policy {
+  type: 'subject' | 'san' | 'eku' | 'fulcio-issuer';
+  fields?: Record<string, string>;
+  sanType?: 'dns' | 'email' | 'uri';
+  value?: string;
+}
+
+export interface IDidX509Import {
+  certificateChain: string[];
+  privateKey?: string;
+  passphrase?: string;
+  encryptedKey?: { sessionId: string; jwe: string };
+  policies?: IDidX509Policy[];
+  did?: string;
+  isPrimaryDid?: boolean;
+}
+
 export interface ITenantSchema {
   tenantId?: string;
   attributes: string[];
@@ -207,6 +228,21 @@ export interface IStoreDidDetails {
   didDocument?: string;
   userId: string;
   orgAgentId: string;
+  kmsBackend?: string | null;
+}
+
+export const KMS_BACKENDS = ['askar', 'node', 'openbao', 'mixed'] as const;
+
+export interface IDidKmsKey {
+  didDocumentRelativeKeyId: string;
+  kmsKeyId: string;
+  kmsBackend: string;
+}
+
+export interface IDidKms {
+  did: string;
+  kmsBackend: string | null;
+  keys: IDidKmsKey[];
 }
 
 export interface IStoreOrgAgent {
@@ -639,6 +675,7 @@ export interface OrgDid {
   did: string;
   didDocument: Prisma.JsonValue;
   orgAgentId: string;
+  kmsBackend?: string | null;
 }
 
 export interface ILedgers {

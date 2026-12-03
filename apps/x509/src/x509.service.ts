@@ -25,9 +25,12 @@ import {
   CreateX509CertificateEntity,
   UpdateCertificateStatusDto
 } from './interfaces/x509.interface';
+import { stringifyForLog } from '@credebl/common';
 import { getAgentUrl } from '@credebl/common/common.utils';
 import { CommonConstants } from '@credebl/common/common.constant';
 import { ResponseMessages } from '@credebl/common/response-messages';
+import { describeCertificate } from './certificate-summary';
+import { validateCertificateChain } from './certificate-chain';
 import { x5cKeyType, x5cRecordStatus } from '@credebl/enum/enum';
 
 @Injectable()
@@ -90,7 +93,8 @@ export class X509CertificateService extends BaseService {
         expiry: options.validity.notAfter,
         createdBy: user.id,
         lastChangedBy: user.id,
-        keyId: certificate.response.keyId
+        keyId: certificate.response.keyId,
+        kmsBackend: certificate.response.kmsBackend
       };
 
       return await this.x509CertificateRepository.create(createDto);
@@ -115,7 +119,7 @@ export class X509CertificateService extends BaseService {
       const collisionForActiveRecords = await this.x509CertificateRepository.hasDateCollision(certificateDateCheckDto);
       if (collisionForActiveRecords.hasCollision) {
         throw new ConflictException(
-          `${ResponseMessages.x509.error.collisionForActivatingX5c}. Conflict Records:[${collisionForActiveRecords.collisions.map((collision) => collision.id)}]`
+          `${ResponseMessages.x509.error.collisionForActivatingX5c} Conflicting certificate: ${collisionForActiveRecords.collisions.map(describeCertificate).join(', ')}`
         );
       }
       const statusDto: UpdateCertificateStatusDto = {
@@ -224,10 +228,18 @@ export class X509CertificateService extends BaseService {
       } else {
         certStatus = x5cRecordStatus.Active;
       }
+      // Check the chain before anything is imported, so a wrong order leaves no key behind in the agent.
+      const chain = validateCertificateChain(options.certificate, options.certificateChain);
       const importurl = getAgentUrl(await this.getAgentEndpoint(orgId), CommonConstants.X509_IMPORT_CERTIFICATE);
 
       this.logger.log(`Certificate validation done`);
-      const certificate = await this._importX509CertificateForOrg(options, importurl, orgId);
+      // The certificate is the source of truth for the key type; callers such
+      // as studio may omit it or send a different spelling.
+      // The chain is kept by the platform; the agent only needs the certificate and its key.
+      const agentOptions: IX509ImportCertificateOptionsDto = { ...options };
+      delete agentOptions.certificateChain;
+      const importOptions: IX509ImportCertificateOptionsDto = { ...agentOptions, keyType: crv as x5cKeyType };
+      const certificate = await this._importX509CertificateForOrg(importOptions, importurl, orgId);
       if (!certificate) {
         throw new NotFoundException(ResponseMessages.x509.error.errorCreate);
       }
@@ -241,13 +253,16 @@ export class X509CertificateService extends BaseService {
         expiry,
         createdBy: user.id,
         lastChangedBy: user.id,
-        keyId: certificate.response.keyId
+        keyId: certificate.response.keyId,
+        kmsBackend: certificate.response.kmsBackend,
+        certificateChain: chain,
+        isImported: true
       };
       this.logger.log(`Now adding certificate in platform for org : ${orgId} `);
 
       return await this.x509CertificateRepository.create(createDto);
     } catch (error) {
-      this.logger.error(`Error in importing certificate: ${error}`);
+      this.logger.error(`Error in importing certificate: ${stringifyForLog(error)}`);
       throw new RpcException(error.response ? error.response : error);
     }
   }
@@ -318,10 +333,10 @@ export class X509CertificateService extends BaseService {
       const pattern = { cmd: 'agent-import-x509-certificate' };
       const payload = { options, url, orgId };
       this.logger.log(`Requesing agent service for importing x509 certificate`);
-      this.logger.debug(`agent service payload - _importX509CertificateForOrg : `, payload);
+      this.logger.debug(`agent service payload - _importX509CertificateForOrg : ${stringifyForLog(payload)}`);
       return await this.natsCall(pattern, payload);
     } catch (error) {
-      this.logger.error(`[_importX509CertificateForOrg] [NATS call]-  : ${JSON.stringify(error)}`);
+      this.logger.error(`[_importX509CertificateForOrg] [NATS call]-  : ${stringifyForLog(error)}`);
       throw error;
     }
   }

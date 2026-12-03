@@ -18,7 +18,7 @@ import {
 import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { SignerOption } from '@prisma/client';
-import { AttributeType, CredentialFormat } from '@credebl/enum/enum';
+import { AttributeType, CredentialFormat, SUPPORTED_HOLDER_BINDING_METHODS } from '@credebl/enum/enum';
 import { DEFAULT_VC_VERSION, SUPPORTED_VC_VERSIONS, VCVersion } from '@credebl/common/vc';
 
 class CredentialAttributeDisplayDto {
@@ -215,6 +215,19 @@ export class SdJwtTemplateDto {
   @IsOptional()
   @IsIn(SUPPORTED_VC_VERSIONS, { message: 'vcVersion must be one of v1, v1.1, v2' })
   vcVersion?: VCVersion;
+
+  @ApiPropertyOptional({
+    type: [String],
+    enum: SUPPORTED_HOLDER_BINDING_METHODS,
+    example: ['did:key', 'did:web'],
+    description:
+      'Holder binding methods advertised as cryptographic_binding_methods_supported. Defaults to did:key, did:web, did:jwk and jwk for dc+sd-jwt and jwt_vc_json-ld, and did:key and did:web for ldp_vc'
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsIn(SUPPORTED_HOLDER_BINDING_METHODS, { each: true })
+  cryptographicBindingMethods?: string[];
 
   @ApiProperty({
     type: 'array',

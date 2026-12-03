@@ -6,6 +6,7 @@ export interface SdJwtTemplate {
   schemaUrl?: string;
   context?: string[];
   vcVersion?: VCVersion;
+  cryptographicBindingMethods?: string[];
   attributes: CredentialAttribute[];
 }
 

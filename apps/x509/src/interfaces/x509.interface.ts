@@ -11,6 +11,9 @@ export interface CreateX509CertificateEntity {
   createdBy: string;
   lastChangedBy: string;
   keyId?: string;
+  kmsBackend?: string;
+  certificateChain?: string[];
+  isImported?: boolean;
 }
 
 export interface UpdateCertificateStatusDto {

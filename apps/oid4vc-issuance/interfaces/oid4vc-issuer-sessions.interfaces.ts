@@ -50,6 +50,8 @@ export interface CredentialRequest {
    * (defaults to the template context, or v1.1 when the template has no context configured).
    */
   version?: VCVersion;
+
+  credentialVersion?: 'v1.0' | 'v2.0';
 }
 
 export interface CreateOidcCredentialOffer {
@@ -58,6 +60,7 @@ export interface CreateOidcCredentialOffer {
   credentials: CredentialRequest[]; // one or more credentials
   noticeUrl?: string;
   isRevocable?: boolean;
+  credentialVersion?: 'v1.0' | 'v2.0';
 }
 
 export interface GetAllCredentialOffer {

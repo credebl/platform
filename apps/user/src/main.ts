@@ -47,4 +47,4 @@ async function bootstrap(): Promise<void> {
     logger.log(`Email provider configured: ${Emailprovider}`);
   }
 }
-bootstrap();
+void bootstrap();

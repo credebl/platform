@@ -145,7 +145,12 @@ describe('RustFsStorageService', () => {
       expect(credentialsUsed()).toEqual({ accessKeyId: 'rustfs-id', secretAccessKey: 'rustfs-secret' });
     });
 
-    it.each(['Fetch failed: Status 500', 'Authentication failed: Status 403', 'OpenBao secrets fetch request timed out.'])(
+    it.each([
+      'Fetch failed: Status 500',
+      'Authentication failed: Status 403',
+      'Authentication failed: Status 404',
+      'OpenBao secrets fetch request timed out.'
+])(
       'does not hide an OpenBao failure (%s)',
       async (message: string) => {
         mockedFetchSecrets.mockRejectedValue(new Error(message));

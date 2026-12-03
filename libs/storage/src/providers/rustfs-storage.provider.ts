@@ -6,13 +6,13 @@ import { fetchSecrets } from '@credebl/common/utils/secretLoader.util';
 
 const DEFAULT_REGION = 'us-east-1';
 
-// The secret is optional: when it does not exist in OpenBao (HTTP 404) the environment variables are used.
-// Any other failure (OpenBao down, auth error) is not hidden.
+// The secret is optional: when the secret fetch finds nothing in OpenBao (HTTP 404) the environment variables are used.
+// Any other failure is not hidden, including a 404 from the AppRole login ("Authentication failed: Status 404").
 async function fetchRustFsSecrets(): Promise<Record<string, string>> {
   try {
     return await fetchSecrets(CommonConstants.RUSTFS_KEY);
   } catch (error) {
-    if (error instanceof Error && /Status 404\b/.test(error.message)) {
+    if (error instanceof Error && /^Fetch failed: Status 404\b/.test(error.message)) {
       return {};
     }
     throw error;

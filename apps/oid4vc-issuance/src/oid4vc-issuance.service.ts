@@ -40,11 +40,7 @@ import {
   SdJwtTemplate,
   UpdateCredentialTemplate
 } from '../interfaces/oid4vc-template.interfaces';
-import {
-  applyTemplateVcVersion,
-  assertVcVersionSupportedForFormat,
-  isJsonLdTemplateFormat
-} from '../libs/helpers/template-version';
+import { applyTemplateVcVersion, isJsonLdTemplateFormat } from '../libs/helpers/template-version';
 import { DEFAULT_VC_VERSION, getTemplateVcVersion } from '@credebl/common/vc';
 import {
   accessTokenSignerKeyType,
@@ -519,8 +515,6 @@ export class Oid4vcIssuanceService {
 
       if (normalized.template) {
         normalized.template = applyTemplateVcVersion(effectiveFormat, normalized.template, storedVcVersion);
-      } else if (isJsonLdTemplateFormat(effectiveFormat)) {
-        assertVcVersionSupportedForFormat(effectiveFormat, storedVcVersion);
       }
 
       if (normalized.template && (format || template.format)) {

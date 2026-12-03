@@ -370,7 +370,11 @@ export function buildLdpVcCredentialConfig(name: string, template: SdJwtTemplate
       format: CredentialFormat.LdpVc,
       scope: credentialScope,
       vct: template.vct,
-      credential_signing_alg_values_supported: ['Ed25519Signature2018', 'Ed25519Signature2020', 'EdDSA'],
+      // VCDM 2.0 JSON-LD credentials are secured with a Data Integrity proof (`di_vc`) using the eddsa-jcs-2022 cryptosuite
+      credential_signing_alg_values_supported:
+        'v2' === getTemplateVcVersion(template)
+          ? ['eddsa-jcs-2022']
+          : ['Ed25519Signature2018', 'Ed25519Signature2020', 'EdDSA'],
       cryptographic_binding_methods_supported: resolveBindingMethods(template, STATIC_BINDING_METHODS_FOR_LDP_VC),
       proof_types_supported: {
         jwt: {

@@ -9,16 +9,6 @@ export function isJsonLdTemplateFormat(format: string | CredentialFormat | undef
 }
 
 /**
- * VC 2.0 is only issued as a `vc+jwt` (VC-JOSE-COSE) credential; the agent cannot sign VC 2.0
- * credentials with JSON-LD proofs yet, so `ldp_vc` templates are limited to VC 1.1.
- */
-export function assertVcVersionSupportedForFormat(format: string | CredentialFormat, version: VCVersion): void {
-  if (CredentialFormat.LdpVc === format && 'v2' === version) {
-    throw new BadRequestException(ResponseMessages.oidcTemplate.error.vcdm2NotSupportedForLdpVc);
-  }
-}
-
-/**
  * Returns the template with its VC version and the matching `@context` for JSON-LD formats.
  *
  * When `vcVersion` is not provided the template gets `fallbackVersion`: v1.1 for a new template and the
@@ -39,7 +29,6 @@ export function applyTemplateVcVersion<T extends SdJwtTemplate | MdocTemplate>(
   }
 
   const vcVersion = requestedVersion ?? fallbackVersion;
-  assertVcVersionSupportedForFormat(format, vcVersion);
 
   return {
     ...template,

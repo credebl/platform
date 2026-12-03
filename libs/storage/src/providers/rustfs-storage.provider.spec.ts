@@ -3,8 +3,16 @@ jest.mock('@aws-sdk/client-s3', () => ({
   S3Client: jest.fn()
 }));
 
+jest.mock('@credebl/common/utils/secretLoader.util', () => ({
+  fetchSecrets: jest.fn()
+}));
+
+import { CommonConstants } from '@credebl/common/common.constant';
 import { RustFsStorageService } from './rustfs-storage.provider';
 import { S3Client } from '@aws-sdk/client-s3';
+import { fetchSecrets } from '@credebl/common/utils/secretLoader.util';
+
+const mockedFetchSecrets = fetchSecrets as jest.MockedFunction<typeof fetchSecrets>;
 
 const MockedS3Client = S3Client as unknown as jest.Mock;
 type ClientGetter = () => Promise<S3Client>;
@@ -25,6 +33,7 @@ describe('RustFsStorageService', () => {
     process.env.RUSTFS_ACCESS_KEY_ID = 'rustfs-id';
     process.env.RUSTFS_SECRET_ACCESS_KEY = 'rustfs-secret';
     jest.clearAllMocks();
+    mockedFetchSecrets.mockResolvedValue({});
   });
 
   afterEach(() => {
@@ -84,5 +93,67 @@ describe('RustFsStorageService', () => {
     // the key already contains a literal "%20"; the server decodes the url once, so it must become "%2520"
     expect(service.getPublicUrl('logos', 'orgs/org%20logo-1.png')).toBe('http://rustfs:9000/logos/orgs/org%2520logo-1.png');
     expect(service.getObjectUrl('objs', 'persist/a b')).toBe('http://rustfs:9000/objs/persist/a%20b');
+  });
+
+  describe('credentials from OpenBao', () => {
+    const credentialsUsed = (): unknown => MockedS3Client.mock.calls[0][0].credentials;
+    const getClient = (): Promise<S3Client> => (new RustFsStorageService() as unknown as { getS3Client: ClientGetter }).getS3Client();
+
+    it('reads the credebl_rustfs_keys secret', async () => {
+      await getClient();
+
+      expect(mockedFetchSecrets).toHaveBeenCalledWith(CommonConstants.RUSTFS_KEY);
+    });
+
+    it('prefers the secret over the environment', async () => {
+      mockedFetchSecrets.mockResolvedValue({
+        RUSTFS_ACCESS_KEY_ID: 'bao-id',
+        RUSTFS_SECRET_ACCESS_KEY: 'bao-secret'
+      });
+
+      await getClient();
+
+      expect(credentialsUsed()).toEqual({ accessKeyId: 'bao-id', secretAccessKey: 'bao-secret' });
+    });
+
+    it('fills in whichever value the secret does not hold from the environment', async () => {
+      mockedFetchSecrets.mockResolvedValue({ RUSTFS_ACCESS_KEY_ID: 'bao-id' });
+
+      await getClient();
+
+      expect(credentialsUsed()).toEqual({ accessKeyId: 'bao-id', secretAccessKey: 'rustfs-secret' });
+    });
+
+    it('works with credentials only in OpenBao and none in the environment', async () => {
+      delete process.env.RUSTFS_ACCESS_KEY_ID;
+      delete process.env.RUSTFS_SECRET_ACCESS_KEY;
+      mockedFetchSecrets.mockResolvedValue({
+        RUSTFS_ACCESS_KEY_ID: 'bao-id',
+        RUSTFS_SECRET_ACCESS_KEY: 'bao-secret'
+      });
+
+      await getClient();
+
+      expect(credentialsUsed()).toEqual({ accessKeyId: 'bao-id', secretAccessKey: 'bao-secret' });
+    });
+
+    it('serves the public and store-object clients from the same secret', async () => {
+      mockedFetchSecrets.mockResolvedValue({
+        RUSTFS_ACCESS_KEY_ID: 'bao-id',
+        RUSTFS_SECRET_ACCESS_KEY: 'bao-secret'
+      });
+      const service = new RustFsStorageService() as unknown as {
+        getPublicS3Client: ClientGetter;
+        getStoreObjectS3Client: ClientGetter;
+      };
+
+      await service.getPublicS3Client();
+      await service.getStoreObjectS3Client();
+
+      expect(MockedS3Client.mock.calls.map(([config]) => config.credentials)).toEqual([
+        { accessKeyId: 'bao-id', secretAccessKey: 'bao-secret' },
+        { accessKeyId: 'bao-id', secretAccessKey: 'bao-secret' }
+      ]);
+    });
   });
 });

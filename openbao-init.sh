@@ -152,6 +152,10 @@ kv_put secret/credebl_aws_keys \
   $( [[ -n "${AWS_S3_STOREOBJECT_ACCESS_KEY:-}" ]] && printf 'AWS_S3_STOREOBJECT_ACCESS_KEY=%s' "$AWS_S3_STOREOBJECT_ACCESS_KEY" ) \
   $( [[ -n "${AWS_S3_STOREOBJECT_SECRET_KEY:-}" ]] && printf 'AWS_S3_STOREOBJECT_SECRET_KEY=%s' "$AWS_S3_STOREOBJECT_SECRET_KEY" )
 
+kv_put secret/credebl_rustfs_keys \
+  $( [[ -n "${RUSTFS_ACCESS_KEY_ID:-}" ]] && printf 'RUSTFS_ACCESS_KEY_ID=%s' "$RUSTFS_ACCESS_KEY_ID" ) \
+  $( [[ -n "${RUSTFS_SECRET_ACCESS_KEY:-}" ]] && printf 'RUSTFS_SECRET_ACCESS_KEY=%s' "$RUSTFS_SECRET_ACCESS_KEY" )
+
 echo_step "Done. Add the following to .env.demo:"
 cat <<EOF
 BAO_URL=${BAO_ADDR_IN_CONTAINER}

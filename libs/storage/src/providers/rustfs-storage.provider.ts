@@ -1,6 +1,8 @@
 import { BaseS3StorageService } from './base-s3-storage.provider';
 import { Injectable } from '@nestjs/common';
+import { CommonConstants } from '@credebl/common/common.constant';
 import { S3Client } from '@aws-sdk/client-s3';
+import { fetchSecrets } from '@credebl/common/utils/secretLoader.util';
 
 const DEFAULT_REGION = 'us-east-1';
 
@@ -8,11 +10,14 @@ const DEFAULT_REGION = 'us-east-1';
 export class RustFsStorageService extends BaseS3StorageService {
   private readonly endpoint = process.env.RUSTFS_ENDPOINT || 'http://localhost:9000';
 
-  private createClient(region: string | undefined): S3Client {
+  // Credentials come from the OpenBao `credebl_rustfs_keys` secret when ENABLE_BAO is on,
+  // and from the environment for any value the secret does not hold.
+  private async createClient(region: string | undefined): Promise<S3Client> {
+    const secrets = await fetchSecrets(CommonConstants.RUSTFS_KEY);
     return new S3Client({
       credentials: {
-        accessKeyId: process.env.RUSTFS_ACCESS_KEY_ID,
-        secretAccessKey: process.env.RUSTFS_SECRET_ACCESS_KEY
+        accessKeyId: secrets.RUSTFS_ACCESS_KEY_ID ?? process.env.RUSTFS_ACCESS_KEY_ID,
+        secretAccessKey: secrets.RUSTFS_SECRET_ACCESS_KEY ?? process.env.RUSTFS_SECRET_ACCESS_KEY
       },
       endpoint: this.endpoint,
       forcePathStyle: true,

@@ -26,7 +26,7 @@ When `FILE_STORAGE_TYPE` is **unset or empty**, the platform decides:
 
 The choice is made once at service start. The platform does not fail over between backends at runtime, so a file is never split across two backends.
 
-> **If your S3 credentials come from OpenBao** (`ENABLE_BAO=true`), they are not visible to the selection logic, because it reads environment variables only. Set `FILE_STORAGE_TYPE=aws` explicitly in that case, or the platform will pick RustFS.
+> **If your S3 or RustFS credentials come from OpenBao** (`ENABLE_BAO=true`), they are not visible to the selection logic, because it reads environment variables only. Set `FILE_STORAGE_TYPE` (`aws` or `rustfs`) explicitly in that case. Otherwise a RustFS-in-OpenBao setup that also has S3 keys in its environment would pick S3.
 
 Each service logs the backend it chose at startup, for example `File storage backend: aws`, or `File storage backend: rustfs (endpoint https://files.example.com)`. Keys are never logged.
 
@@ -42,7 +42,15 @@ Each service logs the backend it chose at startup, for example `File storage bac
 | `RUSTFS_REGION` | no | Falls back to `us-east-1`. Any value works for most S3-compatible servers. |
 | `FILE_SHARING_BUCKET`, `ORG_LOGO_BUCKET_NAME`, `STOREOBJECT_BUCKET` | yes | The buckets must already exist. The platform does not create them. |
 
-RustFS credentials are read from environment variables only. They are not read from OpenBao.
+With `ENABLE_BAO=true` the two RustFS credentials can come from the `credebl_rustfs_keys` secret in OpenBao (keys `RUSTFS_ACCESS_KEY_ID` and `RUSTFS_SECRET_ACCESS_KEY`) instead of environment variables. A value in the secret wins over the same environment variable, and the environment is used for any value the secret does not contain. The secret is re-read every 10 minutes, so a rotated key is picked up without a restart. `RUSTFS_ENDPOINT` and the bucket names stay in the environment.
+
+`openbao-init.sh` writes the secret from `RUSTFS_ACCESS_KEY_ID` and `RUSTFS_SECRET_ACCESS_KEY` if they are in the environment when you run it. To set or rotate it by hand:
+
+```bash
+bao kv put secret/credebl_rustfs_keys RUSTFS_ACCESS_KEY_ID=<id> RUSTFS_SECRET_ACCESS_KEY=<secret>
+```
+
+**Set `FILE_STORAGE_TYPE=rustfs` when the keys live in OpenBao.** The automatic selection reads environment variables only, so it cannot see them.
 
 ### AWS S3
 

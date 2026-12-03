@@ -21,7 +21,8 @@ export class OpenBaoProvider implements SecretProvider {
     [CommonConstants.RESEND_API_KEY]: 'secret/data/credebl_resend_api_key',
     [CommonConstants.SMTP_CONFIG]: 'secret/data/credebl_smtp_config',
     [CommonConstants.SENDGRID_API_KEY]: 'secret/data/credebl_sendgrid_api_key',
-    [CommonConstants.AWS_KEY]: 'secret/data/credebl_aws_keys'
+    [CommonConstants.AWS_KEY]: 'secret/data/credebl_aws_keys',
+    [CommonConstants.RUSTFS_KEY]: 'secret/data/credebl_rustfs_keys'
   };
 
   isEnabled(): boolean {

@@ -68,6 +68,10 @@ The `docker-compose.yml` file is available in the root folder.
 docker-compose up
 ```
 
+## File Storage
+
+Files (bulk-issuance CSVs, organisation logos, shortened-URL objects) are stored in RustFS or another S3-compatible server by default, with AWS S3 as the fallback. See [docs/file-storage.md](docs/file-storage.md) for backend selection, environment variables, a deployment checklist and troubleshooting.
+
 ## OpenBao Secret Storage (Optional)
 
 The platform can source the credentials used by email and file-storage integrations from an [OpenBao](https://openbao.org) server instead of plain environment variables. This is opt-in and disabled by default.

@@ -13,7 +13,13 @@ echo "🔒 Checking commit signatures..."
 while read local_ref local_sha remote_ref remote_sha; do
   # Determine range of commits
   if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
-    range="$local_sha"
+    # New branch or tag: check only the commits that are not already on origin/main,
+    # so unsigned commits that were merged earlier do not block the push
+    if git rev-parse --verify --quiet origin/main >/dev/null; then
+      range="origin/main..$local_sha"
+    else
+      range="$local_sha"
+    fi
   else
     range="$remote_sha..$local_sha"
   fi
@@ -28,6 +34,13 @@ while read local_ref local_sha remote_ref remote_sha; do
       echo "${CYAN}ℹ️  Skipping merge commit $commit${RESET}"
       continue
     fi
+    # Skip commits authored by GitHub bots (for example the Changesets release commit)
+    author_email=$(git log --format='%ae' -n 1 $commit)
+    case "$author_email" in
+      *"[bot]@users.noreply.github.com")
+        continue
+        ;;
+    esac
     sig_status=$(git log --format='%G?' -n 1 $commit)	
     # Currently only check for "N" - for no signature.
     if [ "$sig_status" = "N" ]; then

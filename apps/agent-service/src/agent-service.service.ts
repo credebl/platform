@@ -2108,6 +2108,16 @@ export class AgentServiceService {
     }
   }
 
+  private async getDeleteWalletApiKey(agentType: string, orgApiKey: string): Promise<string> {
+    if (agentType !== OrgAgentType.SHARED) {
+      return orgApiKey;
+    }
+    const platformAdminSpinnedUp = await this.agentServiceRepository.platformAdminAgent(
+      CommonConstants.PLATFORM_ADMIN_ORG
+    );
+    return this.commonService.decryptPassword(platformAdminSpinnedUp?.org_agents[0].apiKey);
+  }
+
   async deleteWallet(orgId: string, user: user): Promise<object> {
     try {
       // Retrieve the API key and agent information
@@ -2136,16 +2146,7 @@ export class AgentServiceService {
         throw new NotFoundException(ResponseMessages.agent.error.orgAgentNotFound);
       }
 
-      let getApiKey;
-      if (orgAgentTypeResult.agent === OrgAgentType.SHARED) {
-        const platformAdminSpinnedUp = await this.agentServiceRepository.platformAdminAgent(
-          CommonConstants.PLATFORM_ADMIN_ORG
-        );
-
-        getApiKey = await this.commonService.decryptPassword(platformAdminSpinnedUp?.org_agents[0].apiKey);
-      } else {
-        getApiKey = getApiKeyResult?.value;
-      }
+      const getApiKey = await this.getDeleteWalletApiKey(orgAgentTypeResult.agent, getApiKeyResult?.value);
 
       // Determine the URL based on the agent type
       const url =
@@ -2180,15 +2181,18 @@ export class AgentServiceService {
         await this._updateIsSchemaArchivedFlag(did);
       }
 
-      for (const { records, tableName } of deletions) {
-        if (records) {
-          const txnMetadata = {
-            deletedRecordsCount: records,
-            deletedRecordInTable: tableName
-          };
-          await this.userActivityRepository._orgDeletedActivity(orgId, user, txnMetadata, RecordType.WALLET);
-        }
-      }
+      await Promise.all(
+        deletions
+          .filter(({ records }) => records)
+          .map(({ records, tableName }) =>
+            this.userActivityRepository._orgDeletedActivity(
+              orgId,
+              user,
+              { deletedRecordsCount: records, deletedRecordInTable: tableName },
+              RecordType.WALLET
+            )
+          )
+      );
 
       return deleteOrgAgent;
     } catch (error) {

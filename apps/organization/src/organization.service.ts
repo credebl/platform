@@ -37,6 +37,9 @@ import {
   IOrgRole,
   IDidList,
   IPrimaryDidDetails,
+  IHolderPrimaryDid,
+  IHolderPrimaryDidScope,
+  IHolderWalletInfo,
   IOrgDetails,
   IOrgDidDetails,
   IOrgDidRecord
@@ -298,6 +301,48 @@ export class OrganizationService {
       return ResponseMessages.organisation.success.primaryDid;
     } catch (error) {
       this.logger.error(`In setPrimaryDid method: ${JSON.stringify(error)}`);
+      throw new RpcException(error.response ? error.response : error);
+    }
+  }
+
+  /** Find the caller's holder wallet for primary-DID access checks. A wallet without a tenant is not usable. */
+  async findHolderWallet(userId: string, holderTenantId?: string): Promise<IHolderWalletInfo | null> {
+    try {
+      const wallet = await this.organizationRepository.findHolderWallet(userId, holderTenantId);
+      return wallet?.tenantId ? wallet : null;
+    } catch (error) {
+      this.logger.error(`In findHolderWallet method: ${JSON.stringify(error)}`);
+      throw new RpcException(error.response ? error.response : error);
+    }
+  }
+
+  /** Get the UI-only primary DID suggestion, scoped to organization, user and holder tenant. */
+  async getHolderPrimaryDid(scope: IHolderPrimaryDidScope): Promise<IHolderPrimaryDid | null> {
+    try {
+      await this.ensureOrganizationExists(scope.orgId);
+      return await this.organizationRepository.getHolderPrimaryDid(scope);
+    } catch (error) {
+      this.logger.error(`In getHolderPrimaryDid method: ${JSON.stringify(error)}`);
+      throw new RpcException(error.response ? error.response : error);
+    }
+  }
+
+  async setHolderPrimaryDid(preference: IHolderPrimaryDid): Promise<IHolderPrimaryDid> {
+    try {
+      await this.ensureOrganizationExists(preference.orgId);
+      return await this.organizationRepository.setHolderPrimaryDid(preference);
+    } catch (error) {
+      this.logger.error(`In setHolderPrimaryDid method: ${JSON.stringify(error)}`);
+      throw new RpcException(error.response ? error.response : error);
+    }
+  }
+
+  async deleteHolderPrimaryDid(scope: IHolderPrimaryDidScope): Promise<boolean> {
+    try {
+      await this.ensureOrganizationExists(scope.orgId);
+      return await this.organizationRepository.deleteHolderPrimaryDid(scope);
+    } catch (error) {
+      this.logger.error(`In deleteHolderPrimaryDid method: ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);
     }
   }
@@ -694,7 +739,7 @@ export class OrganizationService {
     // Fetch owner organization details for getting the user id
     const orgRoleDetails = await this.organizationRepository.getOrgAndOwnerUser(clientId);
     // called seprate method to delete exp session
-    this.userRepository.deleteInactiveSessions(orgRoleDetails['user'].id);
+    void this.userRepository.deleteInactiveSessions(orgRoleDetails['user'].id);
 
     // Fetch the total number of sessions for the requested user to check and restrict the creation of multiple sessions.
     const userSessionDetails = await this.userRepository.fetchUserSessions(orgRoleDetails['user'].id);
@@ -761,7 +806,7 @@ export class OrganizationService {
 
   async getEcosystemIdsByTenantId(tenantId: string): Promise<string[]> {
     try {
-      return this.organizationRepository.getEcosystemIdsByTenantId(tenantId);
+      return await this.organizationRepository.getEcosystemIdsByTenantId(tenantId);
     } catch (error) {
       this.logger.error(`Error in getEcosystemIdsByTenantId: ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);
@@ -1195,7 +1240,7 @@ export class OrganizationService {
     search = ''
   ): Promise<IOrganizationInvitations> {
     try {
-      return this.organizationRepository.getAllOrgInvitations(email, status, pageNumber, pageSize, search);
+      return await this.organizationRepository.getAllOrgInvitations(email, status, pageNumber, pageSize, search);
     } catch (error) {
       this.logger.error(`In fetchUserInvitation : ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);
@@ -1416,7 +1461,7 @@ export class OrganizationService {
         }
 
         for (const role of roleIds) {
-          this.userOrgRoleService.createUserOrgRole(userId, role, orgId);
+          void this.userOrgRoleService.createUserOrgRole(userId, role, orgId);
         }
 
         return true;
@@ -1431,7 +1476,7 @@ export class OrganizationService {
 
   async getOrgDashboard(orgId: string): Promise<IOrganizationDashboard> {
     try {
-      return this.organizationRepository.getOrgDashboard(orgId);
+      return await this.organizationRepository.getOrgDashboard(orgId);
     } catch (error) {
       this.logger.error(`In create organization : ${JSON.stringify(error)}`);
       throw new RpcException(error.response ? error.response : error);

@@ -125,7 +125,7 @@ export class OrganizationService extends BaseService {
   async getPublicProfile(orgSlug: string): Promise<IGetOrgById> {
     const payload = { orgSlug };
     try {
-      return this.natsClient.sendNatsMessage(this.serviceProxy, 'get-organization-public-profile', payload);
+      return await this.natsClient.sendNatsMessage(this.serviceProxy, 'get-organization-public-profile', payload);
     } catch (error) {
       this.logger.error(`Error in get user:${JSON.stringify(error)}`);
     }

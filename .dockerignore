@@ -19,3 +19,10 @@ node_modules/
 
 # Docs and references not needed in images
 openspec/
+docs/
+/*.md
+
+# Local tooling and git hooks (the .claude dir can hold full worktree checkouts)
+.claude/
+.husky/
+.changeset/

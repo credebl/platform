@@ -33,3 +33,24 @@ export function IsCredentialJsonLdContext(validationOptions?: ValidationOptions)
     validationOptions
   );
 }
+const ISSUER_URI = /^[a-zA-Z][a-zA-Z0-9+.-]*:\S+$/;
+
+/** The issuer of a credential is a URL/DID string, or an object with a URL/DID `id` (VC 1.1 and VC 2.0). */
+export function IsCredentialIssuer(validationOptions?: ValidationOptions): PropertyDecorator {
+  return ValidateBy(
+    {
+      name: 'isCredentialIssuer',
+      validator: {
+        validate: (value): boolean => {
+          const id = isJsonObject(value) ? value.id : value;
+          return isString(id) && ISSUER_URI.test(id);
+        },
+        defaultMessage: buildMessage(
+          (eachPrefix) => `${eachPrefix}$property must be a URL/DID string or an object with a URL/DID id.`,
+          validationOptions
+        )
+      }
+    },
+    validationOptions
+  );
+}

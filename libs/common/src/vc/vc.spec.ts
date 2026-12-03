@@ -88,10 +88,17 @@ describe('vc helpers', () => {
   });
 
   describe('getCredentialVersionProblems', () => {
+    const v2Shape = {
+      '@context': [VC_CONTEXT_V2],
+      type: ['VerifiableCredential'],
+      issuer: { id: 'did:example:issuer' },
+      credentialSubject: { id: 'did:example:subject' }
+    };
+
     it('accepts a consistent VC 2.0 credential', () => {
       expect(
         getCredentialVersionProblems(
-          { '@context': [VC_CONTEXT_V2], validFrom: '2024-01-01T00:00:00.000Z' },
+          { ...v2Shape, validFrom: '2024-01-01T00:00:00.000Z' },
           'v2'
         )
       ).toEqual([]);
@@ -99,7 +106,7 @@ describe('vc helpers', () => {
 
     it('rejects VC 1.1 date fields on a VC 2.0 credential', () => {
       const problems = getCredentialVersionProblems(
-        { '@context': [VC_CONTEXT_V2], issuanceDate: '2024-01-01T00:00:00.000Z' },
+        { ...v2Shape, issuanceDate: '2024-01-01T00:00:00.000Z' },
         'v2'
       );
 
@@ -114,7 +121,7 @@ describe('vc helpers', () => {
 
     it('requires issuanceDate for VC 1.1', () => {
       const problems = getCredentialVersionProblems(
-        { '@context': [VC_CONTEXT_V1], validFrom: '2024-01-01T00:00:00.000Z' },
+        { '@context': [VC_CONTEXT_V1] },
         'v1.1'
       );
 
@@ -164,7 +171,7 @@ describe('vc helpers', () => {
   describe('withRefreshedValidityDates', () => {
     const now = new Date('2026-01-15T10:00:00.000Z');
 
-    it('refreshes a past start date for v2 and keeps v2 field names', () => {
+    it('keeps a past validFrom for v2 (a business date) and keeps v2 field names', () => {
       const credential = withRefreshedValidityDates(
         {
           '@context': [VC_CONTEXT_V2],
@@ -175,7 +182,7 @@ describe('vc helpers', () => {
         now
       );
 
-      expect(credential.validFrom).toBe(now.toISOString());
+      expect(credential.validFrom).toBe('2025-01-01T00:00:00.000Z');
       expect(credential.validUntil).toBe('2027-01-01T00:00:00.000Z');
       expect(credential).not.toHaveProperty('issuanceDate');
     });

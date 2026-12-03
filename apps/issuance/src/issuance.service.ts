@@ -1393,7 +1393,7 @@ export class IssuanceService {
         credentialPayload.schemaName = credentialDetails.schemaName;
       }
       const getFileDetails = await this.awsService.getFile(importFileDetails.fileKey);
-      const csvData: string = getFileDetails.Body.toString();
+      const csvData: string = await getFileDetails.Body.transformToString();
 
       const parsedData = paParse(csvData, {
         header: true,

@@ -2,19 +2,19 @@ import { S3StorageService } from './s3-storage.provider';
 import { fetchSecrets } from '@credebl/common/utils/secretLoader.util';
 import { CommonConstants } from '@credebl/common/common.constant';
 
-jest.mock('aws-sdk', () => ({
-  S3: jest.fn()
+jest.mock('@aws-sdk/client-s3', () => ({
+  S3Client: jest.fn()
 }));
 jest.mock('@credebl/common/utils/secretLoader.util', () => ({
   fetchSecrets: jest.fn()
 }));
 
-import { S3 } from 'aws-sdk';
+import { S3Client } from '@aws-sdk/client-s3';
 
-const MockedS3 = S3 as unknown as jest.Mock;
+const MockedS3 = S3Client as unknown as jest.Mock;
 const mockedFetchSecrets = fetchSecrets as jest.MockedFunction<typeof fetchSecrets>;
 
-type ClientGetter = () => Promise<S3>;
+type ClientGetter = () => Promise<S3Client>;
 
 describe('S3StorageService', () => {
   const originalEnv = { ...process.env };
@@ -46,8 +46,7 @@ describe('S3StorageService', () => {
 
     expect(mockedFetchSecrets).toHaveBeenCalledWith(CommonConstants.AWS_KEY);
     expect(MockedS3).toHaveBeenCalledWith({
-      accessKeyId: 'secret-key',
-      secretAccessKey: 'secret-secret',
+      credentials: { accessKeyId: 'secret-key', secretAccessKey: 'secret-secret' },
       region: 'us-east-1'
     });
   });
@@ -61,8 +60,7 @@ describe('S3StorageService', () => {
     await (service as unknown as { getS3Client: ClientGetter }).getS3Client();
 
     expect(MockedS3).toHaveBeenCalledWith({
-      accessKeyId: 'env-key',
-      secretAccessKey: 'env-secret',
+      credentials: { accessKeyId: 'env-key', secretAccessKey: 'env-secret' },
       region: 'us-east-1'
     });
   });
@@ -77,8 +75,7 @@ describe('S3StorageService', () => {
     await (service as unknown as { getPublicS3Client: ClientGetter }).getPublicS3Client();
 
     expect(MockedS3).toHaveBeenCalledWith({
-      accessKeyId: 'public-key',
-      secretAccessKey: 'public-secret',
+      credentials: { accessKeyId: 'public-key', secretAccessKey: 'public-secret' },
       region: 'ap-south-1'
     });
   });
@@ -93,10 +90,17 @@ describe('S3StorageService', () => {
     await (service as unknown as { getStoreObjectS3Client: ClientGetter }).getStoreObjectS3Client();
 
     expect(MockedS3).toHaveBeenCalledWith({
-      accessKeyId: 'store-key',
-      secretAccessKey: 'store-secret',
+      credentials: { accessKeyId: 'store-key', secretAccessKey: 'store-secret' },
       region: 'eu-west-1'
     });
+  });
+
+  it('builds the stored-object URL from the bucket and store-object region', () => {
+    process.env.AWS_S3_STOREOBJECT_REGION = 'eu-west-1';
+
+    expect(service.getObjectUrl('obj-bucket', 'default/abc')).toBe(
+      'https://obj-bucket.s3.eu-west-1.amazonaws.com/default/abc'
+    );
   });
 
   it('builds the public URL from the bucket and public region', () => {

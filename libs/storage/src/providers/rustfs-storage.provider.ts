@@ -36,10 +36,10 @@ export class RustFsStorageService extends BaseS3StorageService {
   }
 
   getPublicUrl(bucketName: string, fileKey: string): string {
-    return `${this.endpoint}/${bucketName}/${fileKey}`;
+    return `${this.endpoint}/${bucketName}/${this.encodeKeyForUrl(fileKey)}`;
   }
 
   getObjectUrl(bucketName: string, objectKey: string): string {
-    return `${this.endpoint}/${bucketName}/${objectKey}`;
+    return `${this.endpoint}/${bucketName}/${this.encodeKeyForUrl(objectKey)}`;
   }
 }

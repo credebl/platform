@@ -53,6 +53,8 @@ RustFS credentials are read from environment variables only. They are not read f
 | `AWS_S3_STOREOBJECT_ACCESS_KEY`, `AWS_S3_STOREOBJECT_SECRET_KEY`, `AWS_S3_STOREOBJECT_REGION` | `STOREOBJECT_BUCKET` (shortened URLs). Needs `s3:PutObject`. |
 | `SHORTENED_URL_DOMAIN` | Base of the shortened URLs on S3, for example `https://s3.<region>.amazonaws.com/<bucket>` or your CDN domain. |
 
+If a key pair is not set (or only half of it is), the platform passes no static credentials and the AWS SDK's default provider chain is used instead: an IAM role (instance profile, ECS task role, IRSA), a shared credentials file, and so on. This lets you run on AWS without long-lived keys.
+
 With `ENABLE_BAO=true` the S3 keys can come from the `credebl_aws_keys` secret in OpenBao instead. Environment variables are still used for any key the secret does not contain.
 
 ## Endpoint must be reachable by users
@@ -118,6 +120,7 @@ Then check the real flows from the platform: update an organisation logo, create
 | `SignatureDoesNotMatch` or `InvalidAccessKeyId` | Wrong keys for the selected backend, or the wrong backend was selected. |
 | `connect ECONNREFUSED ...:9000` | RustFS is the default and `RUSTFS_ENDPOINT` is unset. Set it, or set `FILE_STORAGE_TYPE=aws`. |
 | Region errors on S3 | `AWS_REGION`, `AWS_PUBLIC_REGION` or `AWS_S3_STOREOBJECT_REGION` is unset. S3 requires them. |
+| Logo or invitation URLs for files with special characters in the name return 404 | Fixed: the platform now percent-encodes the key in the URL it returns. URLs stored by older versions for such names stay broken. |
 | Uploads work but logos and invitation links 404 or time out | The endpoint is internal, or the public buckets are not anonymously readable. |
 | Bulk issuance fails to parse the CSV | The object could not be read. Check `FILE_SHARING_BUCKET` and that the file key exists. |
 | Checksum or `aws-chunked` errors from an older S3-compatible server | The platform already sends no optional checksums to RustFS. If a different proxy in front still rejects requests, check its version and settings. |

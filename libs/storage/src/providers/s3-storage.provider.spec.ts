@@ -103,6 +103,43 @@ describe('S3StorageService', () => {
     );
   });
 
+  it.each([
+    ['getS3Client', 'AWS_ACCESS_KEY', 'AWS_SECRET_KEY', 'AWS_REGION'],
+    ['getPublicS3Client', 'AWS_PUBLIC_ACCESS_KEY', 'AWS_PUBLIC_SECRET_KEY', 'AWS_PUBLIC_REGION'],
+    ['getStoreObjectS3Client', 'AWS_S3_STOREOBJECT_ACCESS_KEY', 'AWS_S3_STOREOBJECT_SECRET_KEY', 'AWS_S3_STOREOBJECT_REGION']
+  ])('%s omits static credentials when no keys are set, so the default provider chain is used', async (getter, _a, _s, regionVar) => {
+    mockedFetchSecrets.mockResolvedValue({});
+    process.env[regionVar] = 'us-east-1';
+
+    await (service as unknown as Record<string, ClientGetter>)[getter]();
+
+    expect(MockedS3).toHaveBeenCalledWith({ region: 'us-east-1' });
+    expect(MockedS3.mock.calls[0][0]).not.toHaveProperty('credentials');
+  });
+
+  it.each([
+    ['getS3Client', 'AWS_ACCESS_KEY', 'AWS_SECRET_KEY'],
+    ['getPublicS3Client', 'AWS_PUBLIC_ACCESS_KEY', 'AWS_PUBLIC_SECRET_KEY'],
+    ['getStoreObjectS3Client', 'AWS_S3_STOREOBJECT_ACCESS_KEY', 'AWS_S3_STOREOBJECT_SECRET_KEY']
+  ])('%s omits static credentials when only one of the two keys is set', async (getter, accessVar) => {
+    mockedFetchSecrets.mockResolvedValue({});
+    process.env[accessVar] = 'only-the-id';
+
+    await (service as unknown as Record<string, ClientGetter>)[getter]();
+
+    expect(MockedS3.mock.calls[0][0]).not.toHaveProperty('credentials');
+  });
+
+  it('percent-encodes each key segment in public and object URLs', () => {
+    process.env.AWS_PUBLIC_REGION = 'ap-south-1';
+    process.env.AWS_S3_STOREOBJECT_REGION = 'eu-west-1';
+
+    expect(service.getPublicUrl('b', 'orgs/org%20logo-1.png')).toBe(
+      'https://b.s3.ap-south-1.amazonaws.com/orgs/org%2520logo-1.png'
+    );
+    expect(service.getObjectUrl('b', 'persist/a b')).toBe('https://b.s3.eu-west-1.amazonaws.com/persist/a%20b');
+  });
+
   it('builds the public URL from the bucket and public region', () => {
     process.env.AWS_PUBLIC_REGION = 'ap-south-1';
 

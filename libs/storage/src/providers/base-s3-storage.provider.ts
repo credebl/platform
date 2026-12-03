@@ -41,6 +41,15 @@ export abstract class BaseS3StorageService implements IStorageService {
 
   abstract getObjectUrl(bucketName: string, objectKey: string): string;
 
+  /**
+   * Percent-encodes each path segment of an object key so the URL resolves to exactly that key.
+   * Keys can contain characters that are already encoded (for example "%20" from an encoded filename),
+   * and those must be encoded again, because the server decodes the URL once.
+   */
+  protected encodeKeyForUrl(key: string): string {
+    return key.split('/').map(encodeURIComponent).join('/');
+  }
+
   async uploadFileToS3Bucket(
     fileBuffer: Buffer,
     ext: string,

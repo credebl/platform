@@ -9,7 +9,10 @@ import { promises as fs } from 'node:fs';
 
 import { FakeS3Server } from './testing/fake-s3-server';
 import { RpcException } from '@nestjs/microservices';
+import { RustFsStorageService } from './providers/rustfs-storage.provider';
+import { S3StorageService } from './providers/s3-storage.provider';
 import { StorageService } from './storage.service';
+import { resolveStorageType } from './storage-type.util';
 
 /**
  * Integration tests: the real AWS SDK v3 client talks HTTP to an in-process S3-compatible server,
@@ -92,13 +95,13 @@ describe('Storage integration (AWS SDK v3)', () => {
 
       const url = await storage.uploadFileToS3Bucket(Buffer.from('PNGDATA'), 'png', 'org logo', 'logos', 'base64', 'orgs');
 
-      // Existing behaviour (same with SDK v2): the filename is encodeURIComponent-ed into the key, so the
-      // stored key contains a literal "%20" and the returned url path equals the stored key.
-      const objectPath = new URL(url).pathname;
-      expect(url.startsWith(`${endpoint}/logos/orgs/org%20logo-`)).toBe(true);
-      expect(server.objects.get(objectPath)?.toString()).toBe('PNGDATA');
-      const put = server.requests.find((r) => 'PUT' === r.method);
-      expect(put.headers['content-type']).toBe('image/png');
+      // the filename is encodeURIComponent-ed into the key (so the key holds a literal "%20") and the url
+      // must encode it again; fetching the url must reach exactly the stored object
+      expect(url.startsWith(`${endpoint}/logos/orgs/org%2520logo-`)).toBe(true);
+      const response = await fetch(url);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe('PNGDATA');
+      expect(server.requests.find((r) => 'PUT' === r.method).headers['content-type']).toBe('image/png');
     });
 
     it('signs requests (AWS Signature V4) with the configured credentials', async () => {
@@ -143,19 +146,36 @@ describe('Storage integration (AWS SDK v3)', () => {
       expect(server.objects.has('/share/imports/default.csv')).toBe(true);
     });
 
-    it('uses RustFS (not S3) when nothing is configured', async () => {
-      delete process.env.FILE_STORAGE_TYPE;
-      delete process.env.RUSTFS_ENDPOINT;
-      delete process.env.RUSTFS_ACCESS_KEY_ID;
-      delete process.env.RUSTFS_SECRET_ACCESS_KEY;
-      delete process.env.AWS_ACCESS_KEY;
+    it('selects the RustFS provider when nothing is configured', () => {
+      for (const key of [
+        'FILE_STORAGE_TYPE',
+        'RUSTFS_ENDPOINT',
+        'RUSTFS_ACCESS_KEY_ID',
+        'RUSTFS_SECRET_ACCESS_KEY',
+        'AWS_ACCESS_KEY',
+        'AWS_PUBLIC_ACCESS_KEY',
+        'AWS_S3_STOREOBJECT_ACCESS_KEY'
+      ]) {
+        delete process.env[key];
+      }
 
-      // RustFS is the default, so the call targets the default RustFS endpoint (localhost:9000), never S3
       const storage = new StorageService();
-      const result = storage.storeObject(true, 'k', {});
 
-      await expect(result).rejects.toBeDefined();
+      expect(resolveStorageType()).toBe('rustfs');
+      expect((storage as unknown as { storage: unknown }).storage).toBeInstanceOf(RustFsStorageService);
       expect(server.requests).toHaveLength(0);
+    });
+
+    it('selects the S3 provider as the fallback when only S3 credentials are configured', () => {
+      for (const key of ['FILE_STORAGE_TYPE', 'RUSTFS_ENDPOINT', 'RUSTFS_ACCESS_KEY_ID', 'RUSTFS_SECRET_ACCESS_KEY']) {
+        delete process.env[key];
+      }
+      process.env.AWS_S3_STOREOBJECT_ACCESS_KEY = 'store-key';
+
+      const storage = new StorageService();
+
+      expect(resolveStorageType()).toBe('aws');
+      expect((storage as unknown as { storage: unknown }).storage).toBeInstanceOf(S3StorageService);
     });
   });
 

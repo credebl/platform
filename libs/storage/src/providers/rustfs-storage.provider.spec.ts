@@ -76,4 +76,13 @@ describe('RustFsStorageService', () => {
     expect(service.getPublicUrl('logos', 'org/logo.png')).toBe('http://rustfs:9000/logos/org/logo.png');
     expect(service.getObjectUrl('objs', 'persist/abc')).toBe('http://rustfs:9000/objs/persist/abc');
   });
+
+  it('percent-encodes each key segment so the url resolves to the stored key', () => {
+    process.env.RUSTFS_ENDPOINT = 'http://rustfs:9000';
+    const service = new RustFsStorageService();
+
+    // the key already contains a literal "%20"; the server decodes the url once, so it must become "%2520"
+    expect(service.getPublicUrl('logos', 'orgs/org%20logo-1.png')).toBe('http://rustfs:9000/logos/orgs/org%2520logo-1.png');
+    expect(service.getObjectUrl('objs', 'persist/a b')).toBe('http://rustfs:9000/objs/persist/a%20b');
+  });
 });

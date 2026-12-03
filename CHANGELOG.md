@@ -1,5 +1,11 @@
 # api-gateway
 
+## 2.3.3
+
+### Patch Changes
+
+- [#1923](https://github.com/credebl/platform/pull/1923) [`2807a0b`](https://github.com/credebl/platform/commit/2807a0bdd39d4c18e4cf8e4b74e488ab6e1667fc) Thanks [@ajile-in](https://github.com/ajile-in)! - Fix organizations getting stuck after a failed shared wallet creation. When the platform admin agent key is missing or cannot be decrypted, the incomplete wallet record is now removed, so DID creation no longer returns `404 API key is not found` and a retry no longer returns `409`. An old incomplete record (no agent type or tenant, older than 15 minutes) is also cleared on retry. The error now says the platform admin agent key is missing or cannot be decrypted instead of a generic `Invalid Credentials`.
+
 ## 2.3.2
 
 ### Patch Changes

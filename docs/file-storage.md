@@ -57,6 +57,26 @@ If a key pair is not set (or only half of it is), the platform passes no static 
 
 With `ENABLE_BAO=true` the S3 keys can come from the `credebl_aws_keys` secret in OpenBao instead. Environment variables are still used for any key the secret does not contain.
 
+### Using an IAM role instead of access keys (AWS)
+
+On AWS you do not need access keys. Leave all `AWS_*_ACCESS_KEY` and `AWS_*_SECRET_KEY` variables unset (and out of OpenBao), and the services authenticate with the credentials the SDK finds on their own: an EC2 instance role, an ECS task role, an EKS service account (IRSA), or a shared credentials file. The platform needs no role ARN or other setting.
+
+Checklist:
+
+1. **Set `FILE_STORAGE_TYPE=aws`.** This is required. With no keys in the environment, the automatic selection falls back to RustFS.
+2. **Keep the region variables set:** `AWS_REGION`, `AWS_PUBLIC_REGION`, `AWS_S3_STOREOBJECT_REGION`. The SDK fails with "Region is missing" otherwise.
+3. **Give the role these permissions** on the three buckets:
+   - `s3:PutObject` on `FILE_SHARING_BUCKET`, `ORG_LOGO_BUCKET_NAME` and `STOREOBJECT_BUCKET`.
+   - `s3:GetObject` on `FILE_SHARING_BUCKET` (the platform reads the CSV back).
+   - Nothing else is used: no `DeleteObject`, no `ListBucket`.
+4. **Update the bucket policies.** If a policy names an IAM user as principal, add or replace it with the role ARN. Anonymous read on the logo and shortened-URL buckets is a bucket policy and does not depend on the role.
+5. **Containers on EC2:** set the instance metadata hop limit to 2 (`aws ec2 modify-instance-metadata-options --instance-id <id> --http-put-response-hop-limit 2 --http-endpoint enabled`). With the default of 1, a container cannot reach the instance role and requests fail with "Could not load credentials from any providers".
+6. **Remove the key variables** from your secret store only after a test passes (see the smoke test below).
+
+Both keys of a pair must be set for static credentials to be used. If only one is set, the platform ignores it and uses the default chain, so a half-configured pair does not fail loudly. Check that no stray key variable is left behind.
+
+To confirm which identity a running service uses, run `aws sts get-caller-identity` from the same host or container. It prints the role the platform will use.
+
 ## Endpoint must be reachable by users
 
 With RustFS, the URLs the platform returns are built from `RUSTFS_ENDPOINT`:
@@ -120,6 +140,9 @@ Then check the real flows from the platform: update an organisation logo, create
 | `SignatureDoesNotMatch` or `InvalidAccessKeyId` | Wrong keys for the selected backend, or the wrong backend was selected. |
 | `connect ECONNREFUSED ...:9000` | RustFS is the default and `RUSTFS_ENDPOINT` is unset. Set it, or set `FILE_STORAGE_TYPE=aws`. |
 | Region errors on S3 | `AWS_REGION`, `AWS_PUBLIC_REGION` or `AWS_S3_STOREOBJECT_REGION` is unset. S3 requires them. |
+| `Could not load credentials from any providers` | No keys are set and no role is reachable. In a container on EC2, raise the metadata hop limit to 2. Check the role is attached to the instance or task. |
+| `AccessDenied` after moving to a role | The role lacks `s3:PutObject` or `s3:GetObject` on that bucket, or a bucket policy still names only the old IAM user. |
+| Uploads go to RustFS after removing the keys | `FILE_STORAGE_TYPE` is unset. Set it to `aws`. |
 | Logo or invitation URLs for files with special characters in the name return 404 | Fixed: the platform now percent-encodes the key in the URL it returns. URLs stored by older versions for such names stay broken. |
 | Uploads work but logos and invitation links 404 or time out | The endpoint is internal, or the public buckets are not anonymously readable. |
 | Bulk issuance fails to parse the CSV | The object could not be read. Check `FILE_SHARING_BUCKET` and that the file key exists. |

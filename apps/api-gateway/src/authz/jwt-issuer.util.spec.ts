@@ -15,6 +15,11 @@ describe('trusted JWT issuers', () => {
     ).toEqual(['https://id-a.example/realms/a', 'https://id-b.example/realms//b']);
   });
 
+  it('preserves an explicit HTTPS port for exact token issuer matching', () => {
+    const issuer = 'https://identity.example:443/realms/platform';
+    expect(getTrustedJwtIssuers({ JWT_TRUSTED_ISSUERS: issuer })).toEqual([issuer]);
+  });
+
   it('fails closed when no trusted issuer configuration exists', () => {
     expect(() => getTrustedJwtIssuers({})).toThrow('JWT_TRUSTED_ISSUERS');
   });

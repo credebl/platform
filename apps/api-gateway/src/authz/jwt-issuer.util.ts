@@ -28,7 +28,7 @@ const validateIssuer = (value: string): string => {
   ) {
     throw new Error('Invalid trusted JWT issuer');
   }
-  return stripTrailingSlash(parsed.href);
+  return stripTrailingSlash(value);
 };
 
 export const getTrustedJwtIssuers = (env: NodeJS.ProcessEnv = process.env): string[] => {

@@ -137,6 +137,24 @@ describe('RustFsStorageService', () => {
       expect(credentialsUsed()).toEqual({ accessKeyId: 'bao-id', secretAccessKey: 'bao-secret' });
     });
 
+    it('falls back to the environment when the secret does not exist in OpenBao (404)', async () => {
+      mockedFetchSecrets.mockRejectedValue(new Error('Fetch failed: Status 404'));
+
+      await getClient();
+
+      expect(credentialsUsed()).toEqual({ accessKeyId: 'rustfs-id', secretAccessKey: 'rustfs-secret' });
+    });
+
+    it.each(['Fetch failed: Status 500', 'Authentication failed: Status 403', 'OpenBao secrets fetch request timed out.'])(
+      'does not hide an OpenBao failure (%s)',
+      async (message: string) => {
+        mockedFetchSecrets.mockRejectedValue(new Error(message));
+
+        await expect(getClient()).rejects.toThrow(message);
+        expect(MockedS3Client).not.toHaveBeenCalled();
+      }
+    );
+
     it('serves the public and store-object clients from the same secret', async () => {
       mockedFetchSecrets.mockResolvedValue({
         RUSTFS_ACCESS_KEY_ID: 'bao-id',

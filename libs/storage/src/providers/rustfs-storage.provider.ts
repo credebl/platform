@@ -6,6 +6,19 @@ import { fetchSecrets } from '@credebl/common/utils/secretLoader.util';
 
 const DEFAULT_REGION = 'us-east-1';
 
+// The secret is optional: when it does not exist in OpenBao (HTTP 404) the environment variables are used.
+// Any other failure (OpenBao down, auth error) is not hidden.
+async function fetchRustFsSecrets(): Promise<Record<string, string>> {
+  try {
+    return await fetchSecrets(CommonConstants.RUSTFS_KEY);
+  } catch (error) {
+    if (error instanceof Error && /Status 404\b/.test(error.message)) {
+      return {};
+    }
+    throw error;
+  }
+}
+
 @Injectable()
 export class RustFsStorageService extends BaseS3StorageService {
   private readonly endpoint = process.env.RUSTFS_ENDPOINT || 'http://localhost:9000';
@@ -13,7 +26,7 @@ export class RustFsStorageService extends BaseS3StorageService {
   // Credentials come from the OpenBao `credebl_rustfs_keys` secret when ENABLE_BAO is on,
   // and from the environment for any value the secret does not hold.
   private async createClient(region: string | undefined): Promise<S3Client> {
-    const secrets = await fetchSecrets(CommonConstants.RUSTFS_KEY);
+    const secrets = await fetchRustFsSecrets();
     return new S3Client({
       credentials: {
         accessKeyId: secrets.RUSTFS_ACCESS_KEY_ID ?? process.env.RUSTFS_ACCESS_KEY_ID,

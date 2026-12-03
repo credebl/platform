@@ -112,7 +112,7 @@ Those URLs are stored and shown to browsers and wallets. If `RUSTFS_ENDPOINT` is
 
 ## Smoke test after a deploy
 
-Run these against the same endpoint and credentials the platform uses:
+Run these against the same endpoint, with an operator identity that can write and delete in the buckets. The platform's own role is deliberately narrower (it has no `s3:DeleteObject`), so `aws s3 rm` fails with it and leaves the probe files behind. If you want to use the platform role, grant it `s3:DeleteObject` on the `probe.csv` keys temporarily, or delete them with another identity:
 
 ```bash
 # private bucket round trip
@@ -132,10 +132,21 @@ Then check the real flows from the platform: update an organisation logo, create
 
 - The platform now uses AWS SDK v3. No configuration changes are needed if you already set `FILE_STORAGE_TYPE` explicitly.
 - If you left `FILE_STORAGE_TYPE` unset on S3, the platform keeps using S3 only when an `AWS_*` access key is in the environment. If your keys are in OpenBao, set `FILE_STORAGE_TYPE=aws`, or it will switch to RustFS.
-- Changing backend does not move existing objects. Old logo and shortened-URL links keep pointing at the old backend. To copy data across, sync the buckets before switching:
+- Changing backend does not move existing objects. Old logo and shortened-URL links keep pointing at the old backend. To copy data across, do it before switching. `aws s3 sync` between two buckets on the **same** backend works directly:
 
   ```bash
-  aws s3 sync s3://<old-bucket> s3://<new-bucket> --endpoint-url <RUSTFS_ENDPOINT>
+  aws s3 sync s3://<old-bucket> s3://<new-bucket> --endpoint-url <ENDPOINT>
+  ```
+
+  Between **different** backends (for example AWS S3 to RustFS) a single `sync` cannot work, because the one `--endpoint-url` and one set of credentials apply to both buckets. Download with the old backend's credentials and endpoint, then upload with the new backend's:
+
+  ```bash
+  # 1. download from the old backend (omit --endpoint-url for AWS S3)
+  AWS_ACCESS_KEY_ID=<old key> AWS_SECRET_ACCESS_KEY=<old secret> \
+    aws s3 sync s3://<old-bucket> ./staging/<old-bucket>
+  # 2. upload to the new backend
+  AWS_ACCESS_KEY_ID=<new key> AWS_SECRET_ACCESS_KEY=<new secret> \
+    aws s3 sync ./staging/<old-bucket> s3://<new-bucket> --endpoint-url <RUSTFS_ENDPOINT>
   ```
 
   Stored URLs are not rewritten, so keep the old backend reachable until they are no longer needed.

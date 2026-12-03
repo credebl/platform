@@ -152,9 +152,11 @@ kv_put secret/credebl_aws_keys \
   $( [[ -n "${AWS_S3_STOREOBJECT_ACCESS_KEY:-}" ]] && printf 'AWS_S3_STOREOBJECT_ACCESS_KEY=%s' "$AWS_S3_STOREOBJECT_ACCESS_KEY" ) \
   $( [[ -n "${AWS_S3_STOREOBJECT_SECRET_KEY:-}" ]] && printf 'AWS_S3_STOREOBJECT_SECRET_KEY=%s' "$AWS_S3_STOREOBJECT_SECRET_KEY" )
 
-kv_put secret/credebl_rustfs_keys \
-  $( [[ -n "${RUSTFS_ACCESS_KEY_ID:-}" ]] && printf 'RUSTFS_ACCESS_KEY_ID=%s' "$RUSTFS_ACCESS_KEY_ID" ) \
-  $( [[ -n "${RUSTFS_SECRET_ACCESS_KEY:-}" ]] && printf 'RUSTFS_SECRET_ACCESS_KEY=%s' "$RUSTFS_SECRET_ACCESS_KEY" )
+# Build the arguments as an array so values containing spaces stay single arguments.
+rustfs_args=()
+[[ -n "${RUSTFS_ACCESS_KEY_ID:-}" ]] && rustfs_args+=("RUSTFS_ACCESS_KEY_ID=${RUSTFS_ACCESS_KEY_ID}")
+[[ -n "${RUSTFS_SECRET_ACCESS_KEY:-}" ]] && rustfs_args+=("RUSTFS_SECRET_ACCESS_KEY=${RUSTFS_SECRET_ACCESS_KEY}")
+kv_put secret/credebl_rustfs_keys ${rustfs_args[@]+"${rustfs_args[@]}"}
 
 echo_step "Done. Add the following to .env.demo:"
 cat <<EOF

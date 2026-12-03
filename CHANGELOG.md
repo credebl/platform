@@ -1,5 +1,15 @@
 # api-gateway
 
+## 2.3.2
+
+### Patch Changes
+
+- [#1912](https://github.com/credebl/platform/pull/1912) [`371de6c`](https://github.com/credebl/platform/commit/371de6cd4b4a8bba2909aa44fd33332bdd6d433e) Thanks [@ajile-in](https://github.com/ajile-in)! - Fix bulk email issuance sending every credential offer to a single recipient. The issuance service now builds the email payload separately for each row instead of reusing one shared object, so each person receives their own offer link.
+
+- [#1920](https://github.com/credebl/platform/pull/1920) [`647616f`](https://github.com/credebl/platform/commit/647616f7b7334072e5b3c0b606670eddc473e4d9) Thanks [@ajile-in](https://github.com/ajile-in)! - OpenBao 2.7 removed the `file` storage backend, so `config.hcl` now uses single-node raft storage. An existing OpenBao volume must be migrated once (see the README).
+
+- [#1918](https://github.com/credebl/platform/pull/1918) [`73d0fe5`](https://github.com/credebl/platform/commit/73d0fe56797692846628c40efd0befc660f69ac4) Thanks [@ajile-in](https://github.com/ajile-in)! - Fix the shared agent wallet flow. Creating a wallet no longer creates the connection invitation, so a storage or messaging failure can no longer leave a half-created wallet that returns `409` on retry; create the invitation afterwards with `POST /orgs/{orgId}/connections`. Deleting a wallet no longer returns `500` for a wallet without a DID, only uses the platform admin key for shared agents, and removes the wallet on the agent before the database rows so a failure can be retried.
+
 ## 2.3.1
 
 ### Minor Changes

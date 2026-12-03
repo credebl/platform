@@ -178,6 +178,30 @@ export function contextUrlsOnly(context: CredentialContextEntry[]): string[] {
   return context.filter((entry): entry is string => 'string' === typeof entry);
 }
 
+/** VC 2.0 expects the issuer as an object; a string issuer is only wrapped for v2. */
+function mapIssuerForVersion(
+  issuer: CredentialShapeOptions['issuer'],
+  version: VCVersion
+): CredentialShapeOptions['issuer'] | { id: string } {
+  if (issuer && 'string' === typeof issuer && 'v2' === version) {
+    return { id: issuer };
+  }
+  return issuer || undefined;
+}
+
+/** Returns only the validity fields of the requested version (`validFrom`/`validUntil` for v2). */
+function mapValidityDatesForVersion(options: CredentialShapeOptions, version: VCVersion): Record<string, unknown> {
+  if ('v2' === version) {
+    const validFrom = options.validFrom ?? options.issuanceDate;
+    const validUntil = options.validUntil ?? options.expirationDate;
+    return { ...(validFrom ? { validFrom } : {}), ...(validUntil ? { validUntil } : {}) };
+  }
+
+  const issuanceDate = options.issuanceDate ?? options.validFrom;
+  const expirationDate = options.expirationDate ?? options.validUntil;
+  return { ...(issuanceDate ? { issuanceDate } : {}), ...(expirationDate ? { expirationDate } : {}) };
+}
+
 /**
  * Maps a credential to the field names of the requested version.
  *
@@ -198,13 +222,7 @@ export function mapCredentialForVersion(options: CredentialShapeOptions): Record
   } = options;
 
   const context = buildCredentialContext(existingContext, version, schemaLedgerId);
-  const issuerObj = issuer
-    ? 'string' === typeof issuer
-      ? 'v2' === version
-        ? { id: issuer }
-        : issuer
-      : issuer
-    : undefined;
+  const issuerObj = mapIssuerForVersion(issuer, version);
 
   const credential: Record<string, unknown> = {
     '@context': context,
@@ -225,27 +243,7 @@ export function mapCredentialForVersion(options: CredentialShapeOptions): Record
     credential.credentialSchema = credentialSchema;
   }
 
-  if ('v2' === version) {
-    const validFrom = options.validFrom ?? options.issuanceDate;
-    if (validFrom) {
-      credential.validFrom = validFrom;
-    }
-
-    const validUntil = options.validUntil ?? options.expirationDate;
-    if (validUntil) {
-      credential.validUntil = validUntil;
-    }
-  } else {
-    const issuanceDate = options.issuanceDate ?? options.validFrom;
-    if (issuanceDate) {
-      credential.issuanceDate = issuanceDate;
-    }
-
-    const expirationDate = options.expirationDate ?? options.validUntil;
-    if (expirationDate) {
-      credential.expirationDate = expirationDate;
-    }
-  }
+  Object.assign(credential, mapValidityDatesForVersion(options, version));
 
   return credential;
 }
@@ -296,7 +294,10 @@ export function getCredentialVersionProblems(
     if (!credential.issuer) {
       problems.push('issuer is required for VC 2.0');
     }
-    if (!credential.credentialSubject || (Array.isArray(credential.credentialSubject) && 0 === credential.credentialSubject.length)) {
+    if (
+      !credential.credentialSubject ||
+      (Array.isArray(credential.credentialSubject) && 0 === credential.credentialSubject.length)
+    ) {
       problems.push('credentialSubject is required for VC 2.0');
     }
   } else {

@@ -8,7 +8,7 @@ export type JsonArray = Array<JsonValue>
 
 
 export const isJsonObject = (value: unknown): value is JsonObject => value !== undefined && 'object' === typeof value && null !== value && !Array.isArray(value);
-export const CREDENTIALS_CONTEXT_V1_URL = VC_CONTEXT_V1;
+export { VC_CONTEXT_V1 as CREDENTIALS_CONTEXT_V1_URL } from '@credebl/common/vc';
 const SUPPORTED_BASE_CONTEXTS = [VC_CONTEXT_V1, VC_CONTEXT_V2];
 export function IsCredentialJsonLdContext(validationOptions?: ValidationOptions): PropertyDecorator {
   return ValidateBy(

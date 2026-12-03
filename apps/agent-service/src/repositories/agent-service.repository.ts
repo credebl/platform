@@ -135,6 +135,25 @@ export class AgentServiceRepository {
     }
   }
 
+  /**
+   * Removes a reserved org_agents record only while it is still incomplete (no agent type and no tenant), so a record
+   * that was completed in the meantime is never deleted. Returns the number of removed records.
+   */
+  async removeIncompleteOrgAgent(id: string): Promise<number> {
+    try {
+      if (!id) {
+        return 0;
+      }
+      const { count } = await this.prisma.org_agents.deleteMany({
+        where: { id, orgAgentTypeId: null, tenantId: null }
+      });
+      return count;
+    } catch (error) {
+      this.logger.error(`[removeIncompleteOrgAgent] - remove org agent details: ${JSON.stringify(error)}`);
+      throw error;
+    }
+  }
+
   // eslint-disable-next-line camelcase
   async getAgentDetailsByOrgId(orgId: string): Promise<org_agents> {
     try {

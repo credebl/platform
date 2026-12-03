@@ -6,11 +6,11 @@ describe('AgentServiceService.createTenant (shared wallet)', () => {
   const orgId = 'org-1';
   const user = { id: 'user-1' } as never;
   const payload = { label: 'org', orgId } as never;
-  const oldDate = new Date(Date.now() - 600_000);
+  const oldDate = new Date(Date.now() - 1_200_000);
 
   const repo = {
     getAgentDetails: jest.fn(),
-    removeOrgAgent: jest.fn(),
+    removeIncompleteOrgAgent: jest.fn(),
     createOrgAgent: jest.fn(),
     platformAdminAgent: jest.fn(),
     getLedgerDetails: jest.fn(),
@@ -44,7 +44,7 @@ describe('AgentServiceService.createTenant (shared wallet)', () => {
     internals.notifyClientSocket = jest.fn();
     repo.getLedgerDetails.mockResolvedValue([]);
     repo.createOrgAgent.mockResolvedValue({ id: 'stub-1' });
-    repo.removeOrgAgent.mockResolvedValue(undefined);
+    repo.removeIncompleteOrgAgent.mockResolvedValue(1);
     // eslint-disable-next-line camelcase
     repo.platformAdminAgent.mockResolvedValue({
       org_agents: [{ agentEndPoint: 'http://a', apiKey: 'enc', agentSpinUpStatus: 2 }]
@@ -60,7 +60,7 @@ describe('AgentServiceService.createTenant (shared wallet)', () => {
     await expect(service.createTenant(payload, user)).rejects.toMatchObject({
       error: { message: expect.stringContaining('Platform admin agent API key') }
     });
-    expect(repo.removeOrgAgent).toHaveBeenCalledWith('stub-1');
+    expect(repo.removeIncompleteOrgAgent).toHaveBeenCalledWith('stub-1');
   });
 
   it('reports a clear error when the platform admin has no api key', async () => {
@@ -71,7 +71,7 @@ describe('AgentServiceService.createTenant (shared wallet)', () => {
     await expect(service.createTenant(payload, user)).rejects.toMatchObject({
       error: { message: expect.stringContaining('Platform admin agent API key') }
     });
-    expect(repo.removeOrgAgent).toHaveBeenCalledWith('stub-1');
+    expect(repo.removeIncompleteOrgAgent).toHaveBeenCalledWith('stub-1');
   });
 
   it('removes a stale incomplete record and lets the wallet be created again', async () => {
@@ -90,7 +90,7 @@ describe('AgentServiceService.createTenant (shared wallet)', () => {
     repo.storeOrgAgentDetails.mockResolvedValue({ id: 'stub-1', tenantId: 'tenant-1' });
 
     await expect(service.createTenant(payload, user)).resolves.toMatchObject({ tenantId: 'tenant-1' });
-    expect(repo.removeOrgAgent).toHaveBeenCalledWith('old-stub');
+    expect(repo.removeIncompleteOrgAgent).toHaveBeenCalledWith('old-stub');
   });
 
   it('keeps refusing when the wallet is really created or the record is recent', async () => {
@@ -111,6 +111,31 @@ describe('AgentServiceService.createTenant (shared wallet)', () => {
       createDateTime: new Date()
     });
     await expect(service.createTenant(payload, user)).rejects.toMatchObject({ error: { statusCode: 409 } });
-    expect(repo.removeOrgAgent).not.toHaveBeenCalled();
+    expect(repo.removeIncompleteOrgAgent).not.toHaveBeenCalled();
+  });
+
+  it('reports the wallet as already created when the stale record was completed before it could be removed', async () => {
+    repo.getAgentDetails.mockResolvedValue({
+      id: 'old-stub',
+      agentSpinUpStatus: 1,
+      orgAgentTypeId: null,
+      tenantId: null,
+      createDateTime: oldDate
+    });
+    repo.removeIncompleteOrgAgent.mockResolvedValue(0);
+
+    await expect(service.createTenant(payload, user)).rejects.toMatchObject({ error: { statusCode: 409 } });
+    expect(repo.createOrgAgent).not.toHaveBeenCalled();
+  });
+
+  it('reports a clear error and cleans up when the platform admin has no agent entry', async () => {
+    repo.getAgentDetails.mockResolvedValue(null);
+    // eslint-disable-next-line camelcase
+    repo.platformAdminAgent.mockResolvedValue({ org_agents: [] });
+
+    await expect(service.createTenant(payload, user)).rejects.toMatchObject({
+      error: { message: expect.stringContaining('Platform admin agent API key') }
+    });
+    expect(repo.removeIncompleteOrgAgent).toHaveBeenCalledWith('stub-1');
   });
 });

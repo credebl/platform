@@ -93,7 +93,7 @@ import { CreateVerifier, UpdateVerifier } from '@credebl/common/interfaces/oid4v
 @Injectable()
 @WebSocketGateway()
 export class AgentServiceService {
-  private static readonly STALE_WALLET_STUB_MS = 5 * 60 * 1000;
+  private static readonly STALE_WALLET_STUB_MS = 15 * 60 * 1000;
   private readonly logger = new Logger('AgentServiceService');
 
   constructor(
@@ -765,11 +765,15 @@ export class AgentServiceService {
     try {
       const getOrgAgent = await this.agentServiceRepository.getAgentDetails(payload.orgId);
 
+      // A previous attempt failed after reserving the row and never completed: remove it so the wallet can be retried.
+      // The removal is conditional, so a record completed in the meantime is kept and reported as already created.
+      let removedStaleStub = false;
       if (this.isStaleWalletStub(getOrgAgent)) {
-        // A previous attempt failed after reserving the row and never completed: remove it so the wallet can be retried
         this.logger.warn(`Removing stale incomplete wallet record for org ${payload.orgId}`);
-        await this.agentServiceRepository.removeOrgAgent(getOrgAgent.id);
-      } else if (AgentSpinUpStatus.WALLET_CREATED === getOrgAgent?.agentSpinUpStatus) {
+        removedStaleStub = 0 < (await this.agentServiceRepository.removeIncompleteOrgAgent(getOrgAgent.id));
+      }
+
+      if (!removedStaleStub && AgentSpinUpStatus.WALLET_CREATED === getOrgAgent?.agentSpinUpStatus) {
         this.logger.error(`Your wallet is already created.`);
         throw new ConflictException(ResponseMessages.agent.error.walletAlreadyCreated, {
           cause: new Error(),
@@ -827,6 +831,10 @@ export class AgentServiceService {
       // Get platform admin details
       const platformAdminSpinnedUp = await this.getPlatformAdminAndNotify(payload.clientSocketId);
 
+      if (!platformAdminSpinnedUp?.org_agents?.[0]) {
+        throw new BadRequestException(ResponseMessages.agent.error.platformAdminApiKeyInvalid);
+      }
+
       payload.endpoint = platformAdminSpinnedUp.org_agents[0].agentEndPoint;
       // Create tenant wallet
       const tenantDetails = await this.createTenantAndNotify(payload, platformAdminSpinnedUp);
@@ -872,7 +880,7 @@ export class AgentServiceService {
     } catch (error) {
       if (agentProcess?.id) {
         // The record reserved above was never completed: remove it so the organization can retry
-        await this.agentServiceRepository.removeOrgAgent(agentProcess.id).catch((removeError) => {
+        await this.agentServiceRepository.removeIncompleteOrgAgent(agentProcess.id).catch((removeError) => {
           this.logger.error(`Unable to remove incomplete wallet record ${agentProcess.id}: ${removeError?.message}`);
         });
       }

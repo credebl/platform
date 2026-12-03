@@ -109,7 +109,6 @@ export class IssuanceService {
     private readonly userActivityRepository: UserActivityRepository,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     private readonly outOfBandIssuance: OutOfBandIssuance,
-    private readonly emailData: EmailDto,
     private readonly awsService: StorageService,
     @InjectQueue('bulk-issuance') private readonly bulkIssuanceQueue: Queue,
     // TODO: Remove duplicate, unused variable
@@ -1171,28 +1170,32 @@ export class IssuanceService {
         errors.push(new NotFoundException(ResponseMessages.issuance.error.platformConfigNotFound));
         return false;
       }
-      this.emailData.emailFrom = platformConfigData?.emailFrom;
-      this.emailData.emailTo = iterator?.emailId ?? emailId;
       const platform = platformName || process.env.PLATFORM_NAME;
-      this.emailData.emailSubject = `${platform} Platform: Issuance of Your Credential`;
-      this.emailData.emailHtml = this.outOfBandIssuance.outOfBandIssuance(
-        emailId,
-        organizationDetails.name,
-        deepLinkURL,
-        platformName,
-        organizationLogoUrl
-      );
-      this.emailData.emailAttachments = [
-        {
-          filename: 'qrcode.png',
-          content: outOfBandIssuanceQrCode.split(';base64,')[1],
-          contentType: 'image/png',
-          disposition: 'attachment'
-        }
-      ];
+      // Build the payload per call: this method runs concurrently for each row, so it must not share state
+      const emailData: EmailDto = {
+        emailFrom: platformConfigData?.emailFrom,
+        emailTo: iterator?.emailId ?? emailId,
+        emailSubject: `${platform} Platform: Issuance of Your Credential`,
+        emailText: undefined,
+        emailHtml: this.outOfBandIssuance.outOfBandIssuance(
+          emailId,
+          organizationDetails.name,
+          deepLinkURL,
+          platformName,
+          organizationLogoUrl
+        ),
+        emailAttachments: [
+          {
+            filename: 'qrcode.png',
+            content: outOfBandIssuanceQrCode.split(';base64,')[1],
+            contentType: 'image/png',
+            disposition: 'attachment'
+          }
+        ]
+      };
       this.logger.debug('Invitation url and deeplink created successfully. Sending email');
 
-      const isEmailSent = await this.emailService.sendEmail(this.emailData);
+      const isEmailSent = await this.emailService.sendEmail(emailData);
 
       this.logger.log(`isEmailSent ::: ${JSON.stringify(isEmailSent)}-${this.counter}`);
       this.counter++;

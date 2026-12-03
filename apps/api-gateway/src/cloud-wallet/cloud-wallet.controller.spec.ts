@@ -7,9 +7,7 @@ import { CloudWalletController } from './cloud-wallet.controller';
 
 describe('CloudWalletController base wallet authorization', () => {
   it('marks base-wallet configuration as platform-admin-only', () => {
-    expect(Reflect.getMetadata(ROLES_KEY, CloudWalletController.prototype.configureBaseWallet)).toEqual([
-      OrgRoles.PLATFORM_ADMIN
-    ]);
+    expect(Reflect.getMetadata(ROLES_KEY, CloudWalletController.prototype.configureBaseWallet)).toEqual([OrgRoles.PLATFORM_ADMIN]);
   });
 
   function contextFor(user: object): any {

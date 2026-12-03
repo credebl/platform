@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { CredentialFormat } from '@credebl/enum/enum';
 import { VC_CONTEXT_V1, VC_CONTEXT_V2 } from '@credebl/common/vc';
 import { MdocTemplate, SdJwtTemplate } from '../../interfaces/oid4vc-template.interfaces';
-import { applyTemplateVcVersion, assertVcVersionSupportedForFormat } from './template-version';
+import { applyTemplateVcVersion } from './template-version';
 
 const SCHEMA_URL = 'https://schema.credebl.id/schemas/3f1c3c1e-0d1a-4c8e-9a51-7c2c6b8f2a11';
 
@@ -54,11 +54,11 @@ describe('applyTemplateVcVersion', () => {
     expect(result.context).toEqual([VC_CONTEXT_V2]);
   });
 
-  it('rejects v2 for ldp_vc templates', () => {
-    expect(() => applyTemplateVcVersion(CredentialFormat.LdpVc, jsonLdTemplate({ vcVersion: 'v2' }))).toThrow(
-      BadRequestException
-    );
-    expect(() => applyTemplateVcVersion(CredentialFormat.LdpVc, jsonLdTemplate(), 'v2')).toThrow(BadRequestException);
+  it('allows v2 for ldp_vc templates (Data Integrity proof)', () => {
+    const result = applyTemplateVcVersion(CredentialFormat.LdpVc, jsonLdTemplate({ vcVersion: 'v2' }));
+    expect(result.vcVersion).toBe('v2');
+    expect(result.context).toEqual([VC_CONTEXT_V2]);
+    expect(applyTemplateVcVersion(CredentialFormat.LdpVc, jsonLdTemplate(), 'v2').vcVersion).toBe('v2');
   });
 
   it('allows v1 and v1.1 for ldp_vc templates', () => {
@@ -87,13 +87,5 @@ describe('applyTemplateVcVersion', () => {
     applyTemplateVcVersion(CredentialFormat.JwtVcJsonLd, input);
 
     expect(input.context).toBeUndefined();
-  });
-});
-
-describe('assertVcVersionSupportedForFormat', () => {
-  it('only rejects v2 for ldp_vc', () => {
-    expect(() => assertVcVersionSupportedForFormat(CredentialFormat.LdpVc, 'v2')).toThrow(BadRequestException);
-    expect(() => assertVcVersionSupportedForFormat(CredentialFormat.LdpVc, 'v1.1')).not.toThrow();
-    expect(() => assertVcVersionSupportedForFormat(CredentialFormat.JwtVcJsonLd, 'v2')).not.toThrow();
   });
 });

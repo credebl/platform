@@ -11,7 +11,7 @@ Credential envelopes are strict: a credential issued as `v2` contains only VCDM 
 | Channel | `v1` / `v1.1` | `v2` |
 |---|---|---|
 | OID4VC `jwt_vc_json-ld` (template `vcVersion: "v2"`) | ✅ VC-JWT (`typ: JWT`, `vc` claim) | ✅ VC-JOSE-COSE (`typ: vc+jwt`), requires agent-controller with the `vc+jwt` signing support |
-| OID4VC `ldp_vc` | ✅ | ❌ rejected by the platform with `400` |
+| OID4VC `ldp_vc` | ✅ | ✅ issued as a Data Integrity credential (`di_vc`, `eddsa-jcs-2022`); needs an agent-controller with the VCDM 2.0 patch |
 | DIDComm JSON-LD create-offer / out-of-band / bulk e-mail | ✅ | ❌ the offer is sent, but the agent fails when the holder's request arrives (Credo's JSON-LD issuer only accepts the v1 credential model) |
 | Agent `credential/sign` and `credential/verify` (JSON-LD) | ✅ | ❌ Credo's JSON-LD credential model is v1 only |
 
@@ -56,7 +56,7 @@ Credential envelopes are strict: a credential issued as `v2` contains only VCDM 
 3. **Template-driven versioning for OID4VC**: The version of an OID4VC credential comes from the template's `vcVersion` (`v1.1` by default; templates created before `vcVersion` existed resolve it from their context). A credential offer request may pass `version` as an optional guard with no default; if it disagrees with the template, the request is rejected with `422 Unprocessable Entity` (`v1` and `v1.1` are treated as the same version).
 4. **Input validation**: Submitted credentials are validated against the requested version at the API boundary (base `@context` and version-specific date fields). Conflicting inputs are rejected, not translated.
 5. **Version-pure date emission**: A `v2` credential never contains `issuanceDate`/`expirationDate` and a v1/v1.1 credential never contains `validFrom`/`validUntil`.
-6. **Agent-controller support is partial**: The external agent-controller (Credo 0.7.0) can only sign VCDM 2.0 credentials as `vc+jwt` over OID4VC `jwt_vc_json-ld`. VCDM 2.0 with JSON-LD proofs (`ldp_vc`, DIDComm JSON-LD) is not supported by Credo 0.7.0; see the support table above.
+6. **Agent-controller support is partial**: Credo 0.7.x signs VCDM 2.0 credentials as `vc+jwt` (OID4VC `jwt_vc_json-ld`) and, with the agent-controller VCDM 2.0 patch, as Data Integrity `di_vc` (OID4VC `ldp_vc`, `eddsa-jcs-2022`, Ed25519 keys only). Presenting a VCDM 2.0 `vc+jwt` credential, and VCDM 2.0 over DIDComm JSON-LD, are not supported; see the support table above.
 
 ## Changes Implemented
 
@@ -117,7 +117,7 @@ Duplicate VC constant files and duplicate `VCVersion` definitions in the enum li
 **Template Version:** `apps/oid4vc-issuance/libs/helpers/template-version.ts`
 - `applyTemplateVcVersion()` stores `vcVersion` on JSON-LD templates and sets the matching `context` (`[base context, schemaUrl]`, or only the base context when there is no `schemaUrl`)
 - New templates default to `v1.1`; an update without `vcVersion` keeps the stored version
-- `v2` is rejected with `400 Bad Request` for `ldp_vc` templates (also when an existing `v2` template is switched to `ldp_vc`), and `vcVersion` is rejected for `dc+sd-jwt` and `mso_mdoc` templates
+- `v2` is accepted for `ldp_vc` templates (the issuer metadata then advertises `credential_signing_alg_values_supported: ["eddsa-jcs-2022"]`), and `vcVersion` is rejected for `dc+sd-jwt` and `mso_mdoc` templates
 - `getTemplateVcVersion()` (`libs/common/src/vc/vc.ts`) resolves the version of stored templates: `vcVersion`, else the version implied by the context, else `v1.1`
 
 **Credential Sessions Builder:** `apps/oid4vc-issuance/libs/helpers/credential-sessions.builder.ts`
@@ -157,7 +157,7 @@ Duplicate VC constant files and duplicate `VCVersion` definitions in the enum li
 | 4 | Implement version-aware credential construction | ✅ Completed |
 | 5 | Versioned W3C schema generation | ✅ Completed |
 | 6 | Update OID4VC/metadata to honor template version | ✅ Completed |
-| 7 | Agent-controller boundary compatibility | ⚠️ Partial: OID4VC `jwt_vc_json-ld` only (`vc+jwt`); JSON-LD proofs (`ldp_vc`, DIDComm) pending Credo support |
+| 7 | Agent-controller boundary compatibility | ⚠️ Partial: OID4VC `jwt_vc_json-ld` (`vc+jwt`) and `ldp_vc` (`di_vc`, with the agent patch); DIDComm JSON-LD and `vc+jwt` presentation pending Credo support |
 | 8 | Verification tolerance (lenient field handling) | ✅ Implemented |
 | 9 | Rollout with v1.1 as default; enable v2 on demand | Ready |
 
@@ -217,7 +217,7 @@ Duplicate VC constant files and duplicate `VCVersion` definitions in the enum li
 - **Location**: `../agent-controller/src/utils/oid4vc-agent.ts`, `../agent-controller/patches/@credo-ts+openid4vc+0.7.0.patch`
 - **Status**: Partial VCDM 2.0 support; the OID4VC `vc+jwt` path requires the agent-controller change that adds `vc+jwt` signing (branch `feat/support-vcdm2.0`)
 - **OID4VC `jwt_vc_json-ld`**: Detects v2 from the v2 context or the presence of `validFrom`/`validUntil`, emits only `validFrom`/`validUntil` and signs as VC-JOSE-COSE (`typ: vc+jwt`, the credential is the JWT payload). The Credo holder accepts `vc+jwt` credentials for this format. VC 1.1 credentials keep the VC-JWT encoding.
-- **Not supported (Credo 0.7.0)**: VCDM 2.0 with JSON-LD proofs: OID4VC `ldp_vc`, DIDComm JSON-LD issuance, and the JSON-LD `credential/sign` and `credential/verify` endpoints all use Credo's v1-only JSON-LD credential model.
+- **Not supported (Credo 0.7.x)**: VCDM 2.0 over DIDComm JSON-LD issuance, the JSON-LD `credential/sign` and `credential/verify` endpoints, OID4VP presentation of a VCDM 2.0 `vc+jwt`, and OID4VP with Presentation Exchange for VCDM 2.0 (use DCQL).
 - **Holder listing**: `GET /openid4vc/holder/w3c-vcs` only lists VC 1.1 records; received VC 2.0 credentials are stored as `W3cV2CredentialRecord`.
 
 ## Testing
@@ -232,7 +232,7 @@ Duplicate VC constant files and duplicate `VCVersion` definitions in the enum li
 2. **Shape Helpers** (`libs/common/src/vc/vc.spec.ts`): context ordering, version-pure date mapping, version consistency checks, schema reference resolution, date refresh (past vs future), no input mutation
 3. **DTO Validation** (`apps/api-gateway/src/issuance/dtos/issuance.version.spec.ts`): v1.1/v2 happy paths, wrong-context rejection, `issuanceDate` rejection for v2, missing `issuanceDate` rejection for v1.1, OOB bulk DTO validation
 4. **OID4VC DTOs** (`apps/api-gateway/src/oid4vc-issuance/dtos/oid4vc.version.spec.ts`): no default credential `version`, template `vcVersion` optional and validated
-5. **Template Version** (`apps/oid4vc-issuance/libs/helpers/template-version.spec.ts`): v1.1 default, v2 context with and without `schemaUrl`, update fallback, `v2` rejected for `ldp_vc`, `vcVersion` rejected for SD-JWT
+5. **Template Version** (`apps/oid4vc-issuance/libs/helpers/template-version.spec.ts`): v1.1 default, v2 context with and without `schemaUrl`, update fallback, `v2` accepted for `ldp_vc`, `vcVersion` rejected for SD-JWT
 6. **OID4VC Offer Builder** (`apps/oid4vc-issuance/libs/helpers/credential-sessions.builder.spec.ts`): v2 templates issue v2 payloads without a request `version`, v1.1 and legacy templates unchanged, version guard (`v1` ≡ `v1.1`)
 
 ### Recommended Tests (Future)
@@ -248,10 +248,10 @@ Duplicate VC constant files and duplicate `VCVersion` definitions in the enum li
 4. **OID4VC source of truth**: The template `vcVersion` determines the version. Updating a template's `vcVersion` changes the version of credentials issued from it; existing issued credentials are unaffected.
 5. **Leniency**: Verification remains lenient by design to support both historical and new credential formats during the transition period.
 6. **Agent Boundary**: The platform shapes version-pure credentials, but whether the agent can sign them depends on the channel (see the support table in the Executive Summary). DIDComm JSON-LD requests with `version: "v2"` pass platform validation and fail at the agent when the holder requests the credential.
-7. **OID4VC Flows**: `jwt_vc_json-ld` supports `v1`, `v1.1` and `v2`; `ldp_vc` supports `v1` and `v1.1` only.
+7. **OID4VC Flows**: `jwt_vc_json-ld` and `ldp_vc` support `v1`, `v1.1` and `v2`. The envelope `credentialVersion` (`v1.0`/`v2.0`) from the main branch is kept and still upgrades a v1.1 template's credential to VCDM 2.0 in the agent.
 8. **Wallet interoperability**: OID4VCI 1.0 defines `jwt_vc_json(-ld)` with the VC 1.1 VC-JWT encoding and has no format identifier for VC-JOSE-COSE. VCDM 2.0 credentials are delivered as `vc+jwt` under `jwt_vc_json-ld`; wallets that do not check the JWT `typ` header may reject them. VC 1.1 issuance is unaffected.
 9. **`@context` vs `credentialSchema`**: The schema URL is placed in `@context` for both versions. Under VCDM 2.0 every `@context` entry must resolve to a JSON-LD context, and VCDM 2.0 recommends referencing a JSON Schema through `credentialSchema` instead; this is not changed yet.
 
 ## Conclusion
 
-The platform builds VCDM 2.0 conformant credentials on every JSON-LD path while keeping VCDM 1.1 as the default, so existing workflows are unchanged. End-to-end VCDM 2.0 issuance is available through OID4VC `jwt_vc_json-ld` templates with `vcVersion: "v2"` (signed as `vc+jwt`). VCDM 2.0 with JSON-LD proofs (OID4VC `ldp_vc`, DIDComm JSON-LD) remains blocked on agent support in Credo.
+The platform builds VCDM 2.0 conformant credentials on every JSON-LD path while keeping VCDM 1.1 as the default, so existing workflows are unchanged. End-to-end VCDM 2.0 issuance is available through OID4VC `jwt_vc_json-ld` templates (signed as `vc+jwt`) and `ldp_vc` templates (signed as `di_vc`) with `vcVersion: "v2"`. Verified locally against the platform services and a patched agent-controller: issue, redeem, then DCQL presentation verified (`ResponseVerified`) for `ldp_vc` v1.1 and v2 and `jwt_vc_json-ld` v1.1. VCDM 2.0 over DIDComm JSON-LD remains blocked on agent support in Credo.

@@ -1,6 +1,6 @@
 services:
   openbao:
-    image: openbao/openbao:latest
+    image: openbao/openbao:2.6.6
     container_name: openbao
     # Entrypoint runs as root, chowns the data volume, then drops to openbao user
     ports:

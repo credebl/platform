@@ -22,7 +22,7 @@ import {
   ValidateNested
 } from 'class-validator';
 import { AutoAccept, SchemaType, SortValue } from '@credebl/enum/enum';
-import { IsCredentialJsonLdContext, SingleOrArray } from '../utils/helper';
+import { IsCredentialIssuer, IsCredentialJsonLdContext, SingleOrArray } from '../utils/helper';
 import { IsCredentialsVersionConsistentConstraint } from '../utils/version.validator';
 import {
   IssueCredentialType,
@@ -91,10 +91,9 @@ export class Credential {
   @IsOptional()
   id?: string;
 
-  @ApiProperty()
-  @ValidateNested({ each: true })
-  @Type(() => Issuer)
-  issuer: Issuer;
+  @ApiProperty({ description: 'Issuer as an object with an id, or as a plain URL/DID string' })
+  @IsCredentialIssuer()
+  issuer: Issuer | string;
 
   @ApiPropertyOptional({ description: 'VC 1.1 issuance date; required when the requested version is v1/v1.1' })
   @IsString({ message: 'issuance date should be string' })

@@ -1,5 +1,5 @@
 import { ValidationArguments, ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
-import { DEFAULT_VC_VERSION, getCredentialVersionProblems, VCVersion, VersionedCredentialLike } from '@credebl/common/vc';
+import { DEFAULT_VC_VERSION, getCredentialVersionProblems, getProofTypeProblems, VCVersion, VersionedCredentialLike } from '@credebl/common/vc';
 
 type CredentialContainer = { credential?: VersionedCredentialLike };
 
@@ -21,9 +21,20 @@ function extractCredentials(value: unknown): VersionedCredentialLike[] {
   return credential ? [credential] : [];
 }
 
+function extractProofTypes(value: unknown): unknown[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((entry) => extractProofTypes(entry));
+  }
+  const options = (value as { options?: { proofType?: unknown } } | undefined)?.options;
+  return options && 'object' === typeof options ? [options.proofType] : [];
+}
+
 function collectProblems(value: unknown, forwardedVersion?: VCVersion): string[] {
   const version = forwardedVersion ?? DEFAULT_VC_VERSION;
-  return extractCredentials(value).flatMap((credential) => getCredentialVersionProblems(credential, version));
+  return [
+    ...extractCredentials(value).flatMap((credential) => getCredentialVersionProblems(credential, version)),
+    ...extractProofTypes(value).flatMap((proofType) => getProofTypeProblems(proofType, version))
+  ];
 }
 
 /**

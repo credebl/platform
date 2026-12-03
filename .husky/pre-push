@@ -11,6 +11,11 @@ RESET="\033[0m"
 echo "🔒 Checking commit signatures..."
 
 while read local_ref local_sha remote_ref remote_sha; do
+  # Nothing to check when a branch is deleted
+  if [ "$local_sha" = "0000000000000000000000000000000000000000" ]; then
+    continue
+  fi
+
   # Determine range of commits
   if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
     range="$local_sha"
@@ -20,8 +25,9 @@ while read local_ref local_sha remote_ref remote_sha; do
 
   unsigned_commits=""
 
-  # Loop through each commit in range
-  for commit in $(git rev-list $range); do
+  # Loop through each commit in range. Commits already on a remote branch (e.g. main, brought in by merging it)
+  # are not ours to sign: rewriting them would rewrite the history of that branch.
+  for commit in $(git rev-list $range --not --remotes); do
     # Skip merge commits
     parent_count=$(git rev-list --parents -n 1 $commit | awk '{print NF-1}')
     if [ "$parent_count" -gt 1 ]; then
@@ -42,9 +48,15 @@ while read local_ref local_sha remote_ref remote_sha; do
     echo "${YELLOW}Do you want to automatically sign these commits? [y/N]${RESET}"
     read -r answer </dev/tty
 
+    # The earliest local unsigned commit is the last in the list
+    earliest_commit=$(echo $unsigned_commits | awk '{print $NF}')
     if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
-      # The earliest local unsigned commit is the last in the list
-      earliest_commit=$(echo $unsigned_commits | awk '{print $NF}')
+      # A rebase would flatten a later merge commit and replay the merged branch's commits, so sign by hand then
+      if [ -n "$(git rev-list --merges "$earliest_commit..$local_sha")" ]; then
+        echo "${RED}❌ A merge commit follows $earliest_commit, so it cannot be signed automatically.${RESET}"
+        echo "Sign the commits by hand, e.g. recreate them with 'git commit -sS', then push again."
+        exit 1
+      fi
       parent_commit=$(git rev-parse "${earliest_commit}^")
 
       echo "${CYAN}🔧 Auto-signing earliest local unsigned commit $earliest_commit...${RESET}"
@@ -66,7 +78,6 @@ while read local_ref local_sha remote_ref remote_sha; do
       echo "      git commit --amend -sS --no-edit"
       echo
       # Earliest local unsigned commit
-      earliest_commit=$(echo $unsigned_commits | awk '{print $NF}')
       short_hash=$(git rev-parse --short $earliest_commit)
       parent_commit=$(git rev-parse "${earliest_commit}^")
       echo "  - For the earliest unsigned commit $short_hash (skipping merge commits):"

@@ -749,6 +749,7 @@ export const ResponseMessages = {
       issuerDisplayNotFound: 'Issuer display not found.',
       issuerDetailsNotFound: 'Issuer details not found.',
       templateNameAlreadyExist: 'Template name already exists for this issuer.',
+      vcVersionNotSupportedForFormat: 'vcVersion is only supported for "jwt_vc_json-ld" and "ldp_vc" templates.',
       deleteTemplate: 'Error while deleting template.',
       failedDeleteTemplate: '[createTemplate] compensating delete FAILED for templateId='
     }

@@ -297,8 +297,6 @@ export class AgentServiceService {
         return fulfilledValues.filter((value) => value !== null);
       });
 
-      const getOrganization = await this.agentServiceRepository.getOrgDetails(orgId);
-
       const storeAgentConfig = await this.agentServiceRepository.storeOrgAgentDetails({
         did,
         isDidPublic: true,
@@ -312,7 +310,7 @@ export class AgentServiceService {
         userId
       });
 
-      await this._createConnectionInvitation(orgId, user, getOrganization.name);
+      // The connection invitation is created on demand via POST /orgs/:orgId/connections
       return storeAgentConfig;
     } catch (error) {
       this.logger.error(`Error Agent configure ::: ${JSON.stringify(error)}`);
@@ -829,20 +827,12 @@ export class AgentServiceService {
         apiKey: await this.commonService.dataEncryption(tenantDetails.walletResponseDetails['token'])
       };
 
-      // Get organization data
-      const getOrganization = await this.agentServiceRepository.getOrgDetails(payload.orgId);
-
       void this.notifyClientSocket('agent-spinup-process-completed', payload.clientSocketId);
 
       const orgAgentDetails = await this.agentServiceRepository.storeOrgAgentDetails(storeOrgAgentData);
 
-      void this.notifyClientSocket('invitation-url-creation-started', payload.clientSocketId);
-
-      // Create the legacy connection invitation
-      await this._createConnectionInvitation(payload.orgId, user, getOrganization.name);
-
-      void this.notifyClientSocket('invitation-url-creation-success', payload.clientSocketId);
-
+      // The connection invitation is not created here: it is created on demand via
+      // POST /orgs/:orgId/connections once the wallet is ready, so a failure there cannot block wallet setup.
       return orgAgentDetails;
     } catch (error) {
       void this.handleError(error, payload.clientSocketId);
@@ -2147,7 +2137,7 @@ export class AgentServiceService {
       }
 
       let getApiKey;
-      if (OrgAgentType.SHARED) {
+      if (orgAgentTypeResult.agent === OrgAgentType.SHARED) {
         const platformAdminSpinnedUp = await this.agentServiceRepository.platformAdminAgent(
           CommonConstants.PLATFORM_ADMIN_ORG
         );
@@ -2163,49 +2153,44 @@ export class AgentServiceService {
           ? `${orgAgent.agentEndPoint}${CommonConstants.URL_SHAGENT_DELETE_SUB_WALLET}`.replace('#', orgAgent?.tenantId)
           : `${orgAgent.agentEndPoint}${CommonConstants.URL_DELETE_WALLET}`;
 
-      // Perform the deletion in a transaction
-      return await this.prisma.$transaction(async (prisma) => {
-        // Delete org agent and related records
-        const { orgDid, agentInvitation, deleteOrgAgent } =
-          await this.agentServiceRepository.deleteOrgAgentByOrg(orgId);
+      // Refuse early if the org still has connections, credentials or presentations
+      await this.agentServiceRepository.assertOrgAgentNotReferenced(orgId);
 
-        // Make the HTTP DELETE request
-        const deleteWallet = await this.commonService.httpDelete(url, {
-          headers: { authorization: getApiKey }
-        });
-
-        if (deleteWallet.status !== HttpStatus.NO_CONTENT) {
-          throw new InternalServerErrorException(ResponseMessages.agent.error.walletNotDeleted);
-        }
-
-        const deletions = [
-          { records: orgDid.count, tableName: 'org_dids' },
-          { records: agentInvitation.count, tableName: 'agent_invitations' },
-          { records: deleteOrgAgent ? 1 : 0, tableName: 'org_agents' }
-        ];
-
-        const did = orgAgent?.orgDid;
-
-        //archive schemas
-        await this._updateIsSchemaArchivedFlag(did);
-
-        const logDeletionActivity = async (records, tableName): Promise<void> => {
-          if (records) {
-            const txnMetadata = {
-              deletedRecordsCount: records,
-              deletedRecordInTable: tableName
-            };
-            const recordType = RecordType.WALLET;
-            await this.userActivityRepository._orgDeletedActivity(orgId, user, txnMetadata, recordType);
-          }
-        };
-
-        for (const { records, tableName } of deletions) {
-          await logDeletionActivity(records, tableName);
-        }
-
-        return deleteOrgAgent;
+      // Remove the wallet on the agent first, so a failure here leaves the database untouched and retryable
+      const deleteWallet = await this.commonService.httpDelete(url, {
+        headers: { authorization: getApiKey }
       });
+
+      if (deleteWallet.status !== HttpStatus.NO_CONTENT) {
+        throw new InternalServerErrorException(ResponseMessages.agent.error.walletNotDeleted);
+      }
+
+      // Delete org agent and related records
+      const { orgDid, agentInvitation, deleteOrgAgent } = await this.agentServiceRepository.deleteOrgAgentByOrg(orgId);
+
+      const deletions = [
+        { records: orgDid.count, tableName: 'org_dids' },
+        { records: agentInvitation.count, tableName: 'agent_invitations' },
+        { records: deleteOrgAgent ? 1 : 0, tableName: 'org_agents' }
+      ];
+
+      // Archive schemas only when the org had a DID (a freshly created wallet has none)
+      const did = orgAgent?.orgDid;
+      if (did) {
+        await this._updateIsSchemaArchivedFlag(did);
+      }
+
+      for (const { records, tableName } of deletions) {
+        if (records) {
+          const txnMetadata = {
+            deletedRecordsCount: records,
+            deletedRecordInTable: tableName
+          };
+          await this.userActivityRepository._orgDeletedActivity(orgId, user, txnMetadata, RecordType.WALLET);
+        }
+      }
+
+      return deleteOrgAgent;
     } catch (error) {
       this.logger.error(`Error in delete wallet in agent service: ${JSON.stringify(error.message)}`);
       throw new RpcException(error.response ? error.response : error);

@@ -579,6 +579,22 @@ export class AgentServiceRepository {
     }
   }
 
+  async assertOrgAgentNotReferenced(orgId: string): Promise<void> {
+    const tablesToCheck = [
+      `${PrismaTables.CONNECTIONS}`,
+      `${PrismaTables.CREDENTIALS}`,
+      `${PrismaTables.PRESENTATIONS}`
+    ];
+    const referenceCounts = await Promise.all(
+      tablesToCheck.map((table) => this.prisma[table].count({ where: { orgId } }))
+    );
+    referenceCounts.forEach((count, index) => {
+      if (0 < count) {
+        throw new ConflictException(`Organization ID ${orgId} is referenced in the table ${tablesToCheck[index]}`);
+      }
+    });
+  }
+
   async deleteOrgAgentByOrg(orgId: string): Promise<{
     orgDid: Prisma.BatchPayload;
     agentInvitation: Prisma.BatchPayload;

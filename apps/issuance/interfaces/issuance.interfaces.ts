@@ -20,6 +20,15 @@ interface ICredentialsAttributes {
   attributes: IAttributes[];
   credential?: ICredential;
   options?: IOptions;
+  credentialVersion?: 'v1.0' | 'v2.0';
+  isRevocable?: boolean;
+}
+
+export interface IStatusListAllocation {
+  listId: string;
+  index: number;
+  statusListUri: string;
+  credentialVersion: 'v1.0' | 'v2.0';
 }
 export interface IIssuance {
   user?: IUserRequest;
@@ -36,6 +45,8 @@ export interface IIssuance {
   credentialType: string;
   isValidateSchema?: string;
   version?: VCVersion;
+  isRevocable?: boolean;
+  credentialVersion?: 'v1.0' | 'v2.0';
 }
 
 interface IIndy {
@@ -110,6 +121,10 @@ export interface IIssuanceWebhookInterface {
   createDateTime: string;
   connectionId: string;
   threadId: string;
+  credentialData?: {
+    offer?: { jsonld?: { credential?: ICredential } };
+    proposal?: { jsonld?: { credential?: ICredential } };
+  };
   protocolVersion: string;
   credentialAttributes: ICredentialAttributesInterface[];
   orgId: string;
@@ -145,15 +160,23 @@ export interface ICredential {
   '@context': string[] | [];
   type: string[];
   prettyVc?: IPrettyVc;
-  issuer?: {
-    id: string;
-  } | string;
+  issuer?:
+    | {
+        id: string;
+      }
+    | string;
   issuanceDate?: string;
   validFrom?: string;
   expirationDate?: string;
   validUntil?: string;
+  credentialStatus?: {
+    id: string;
+    type: string;
+    statusPurpose: string;
+    statusListIndex: string;
+    statusListCredential: string;
+  };
   credentialSubject?: ICredentialSubject | ICredentialSubject[];
-  credentialStatus?: unknown;
   credentialSchema?: unknown;
   id?: string;
   [key: string]: unknown;
@@ -182,6 +205,8 @@ export interface OutOfBandCredentialOfferPayload {
   attributes?: IAttributes[];
   protocolVersion?: string;
   isReuseConnection?: boolean;
+  isRevocable?: boolean;
+  credentialVersion?: 'v1.0' | 'v2.0';
   goalCode?: string;
   parentThreadId?: string;
   willConfirm?: boolean;
@@ -313,6 +338,8 @@ export interface SendEmailCredentialOffer {
   organizationLogoUrl?: string;
   prettyVc?: IPrettyVc;
   isValidateSchema?: boolean;
+  isRevocable?: boolean;
+  credentialVersion?: 'v1.0' | 'v2.0';
 }
 
 export interface TemplateDetailsInterface {

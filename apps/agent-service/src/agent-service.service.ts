@@ -43,6 +43,9 @@ import {
   IReceiveInvitation,
   IQuestionPayload,
   IDidCreate,
+  IDidKms,
+  IDidX509Import,
+  KMS_BACKENDS,
   IWallet,
   ITenantRecord,
   ICreateConnectionInvitation,
@@ -61,7 +64,7 @@ import { AgentSpinUpStatus, AgentType, DidMethod, Ledgers, OrgAgentType, Promise
 import { AgentServiceRepository } from './repositories/agent-service.repository';
 import { Prisma, RecordType, ledgers, org_agents, organisation, platform_config, user } from '@prisma/client';
 import { CommonConstants } from '@credebl/common/common.constant';
-import { CommonService } from '@credebl/common';
+import { CommonService, stringifyForLog } from '@credebl/common';
 import { GetSchemaAgentRedirection } from 'apps/ledger/src/schema/schema.interface';
 import { ResponseMessages } from '@credebl/common/response-messages';
 import { Socket, io } from 'socket.io-client';
@@ -79,6 +82,7 @@ import { NATSClient } from '@credebl/common/NATSClient';
 import { SignDataDto } from '../../api-gateway/src/agent-service/dto/agent-service.dto';
 import { IVerificationMethod } from 'apps/organization/interfaces/organization.interface';
 import { getAgentUrl } from '@credebl/common/common.utils';
+import { didDocumentsMatch } from './did-document.util';
 import {
   IX509ImportCertificateOptionsDto,
   x509CertificateDecodeDto,
@@ -403,7 +407,8 @@ export class AgentServiceService {
       indyNamespace: ledger.indyNamespace
     }));
 
-    const escapedJsonString = JSON.stringify(ledgerArray).replace(/"/g, '\\"');
+    // Provisioning passes arguments directly; keep the ledger payload as valid JSON.
+    const indyLedger = JSON.stringify(ledgerArray);
 
     const walletProvisionPayload: IWalletProvision = {
       orgId: orgData?.id,
@@ -420,7 +425,7 @@ export class AgentServiceService {
       containerName: orgData.name.split(' ').join('_'),
       agentType: AgentType.AFJ,
       orgName: orgData?.name,
-      indyLedger: escapedJsonString,
+      indyLedger,
       credoImage: process.env.AFJ_VERSION || '',
       protocol: process.env.AGENT_PROTOCOL || '',
       tenant: agentSpinupDto.tenant || false,
@@ -878,6 +883,25 @@ export class AgentServiceService {
   }
 
   /**
+   * Creates a single-use key import session on the organization's agent. Only the public half of the session key is
+   * returned, so this call never handles private key material.
+   * @param orgId
+   * @param method DID method the key will be imported for
+   */
+  async createDidImportSession(orgId: string, method: string): Promise<object> {
+    try {
+      const agentDetails = await this.agentServiceRepository.getOrgAgentDetails(orgId);
+      const getApiKey = await this.getOrgAgentApiKey(orgId);
+      const url = `${agentDetails.agentEndPoint}${CommonConstants.URL_AGENT_DID_IMPORT_SESSION}`;
+
+      return await this.commonService.httpPost(url, { method }, { headers: { authorization: getApiKey } });
+    } catch (error) {
+      this.logger.error(`error in create did import session : ${stringifyForLog(error)}`);
+      throw this.toRpcException(error);
+    }
+  }
+
+  /**
    * Create did
    * @param payload
    * @returns did and didDocument
@@ -917,7 +941,8 @@ export class AgentServiceService {
         didDocument: didDetails?.['didDocument'] ?? didDetails?.['didDoc'] ?? didDetails?.['didState']?.['didDocument'],
         isPrimaryDid,
         orgAgentId: agentDetails.id,
-        userId: user.id
+        userId: user.id,
+        kmsBackend: this.toKmsBackend(didDetails?.['kmsBackend'])
       };
       const storeDidDetails = await this.storeDid(createdDidDetails);
 
@@ -930,17 +955,230 @@ export class AgentServiceService {
 
       return storeDidDetails;
     } catch (error) {
-      this.logger.error(`error in create did : ${JSON.stringify(error)}`);
-
-      if (error?.response?.error?.message) {
-        throw new RpcException({
-          statusCode: error?.response?.status,
-          error: error?.response?.error?.message
-        });
-      } else {
-        throw new RpcException(error.response ? error.response : error);
-      }
+      this.logger.error(`error in create did : ${stringifyForLog(error)}`);
+      throw this.toRpcException(error);
     }
+  }
+
+  /**
+   * Imports a CA issued certificate chain and its leaf private key as a did:x509 into the organization's agent
+   * and records the DID for the organization. The private key and passphrase are only forwarded to the agent,
+   * they are never logged or stored by the platform.
+   */
+  async importDidX509(
+    importDidX509Payload: IDidX509Import,
+    orgId: string,
+    user: IUserRequestInterface
+  ): Promise<object> {
+    try {
+      const agentDetails = await this.agentServiceRepository.getOrgAgentDetails(orgId);
+      const getApiKey = await this.getOrgAgentApiKey(orgId);
+      const url = `${agentDetails.agentEndPoint}${CommonConstants.URL_AGENT_IMPORT_DID_X509}`;
+
+      const { isPrimaryDid, ...agentPayload } = importDidX509Payload;
+      const imported = await this.commonService
+        .httpPost(url, agentPayload, { headers: { authorization: getApiKey } })
+        .catch((error) => {
+          throw this.isAgentRouteMissing(error)
+            ? new NotFoundException(ResponseMessages.agent.error.didX509NotSupported)
+            : error;
+        });
+
+      if (!imported?.did || !imported?.didDocument) {
+        throw new InternalServerErrorException(ResponseMessages.agent.error.importDidX509, {
+          cause: new Error(),
+          description: ResponseMessages.errorMessages.serverError
+        });
+      }
+
+      const orgDids = await this.agentServiceRepository.getOrgDid(orgId);
+      if (isPrimaryDid) {
+        await this.updateAllDidsToNonPrimary(orgId, orgDids);
+      }
+
+      // The agent import is idempotent, so is the platform record: importing the same chain again returns it
+      const existingDid = orgDids.find((orgDid) => orgDid.did === imported.did);
+      const orgDid =
+        existingDid ??
+        (await this.storeDid({
+          orgId,
+          did: imported.did,
+          didDocument: imported.didDocument,
+          isPrimaryDid: Boolean(isPrimaryDid),
+          orgAgentId: agentDetails.id,
+          userId: user.id,
+          kmsBackend: this.toKmsBackend(imported.kmsBackend)
+        }));
+
+      if (isPrimaryDid) {
+        await this.setPrimaryDidAndLedger(orgId, orgDid, undefined, DidMethod.X509);
+      }
+
+      return {
+        ...orgDid,
+        isPrimaryDid: Boolean(isPrimaryDid) || orgDid.isPrimaryDid,
+        keyId: imported.keyId,
+        verificationMethodId: imported.verificationMethodId,
+        kmsBackend: this.toKmsBackend(imported.kmsBackend)
+      };
+    } catch (error) {
+      this.logger.error(`error in import did:x509 : ${stringifyForLog(error)}`);
+      throw this.toRpcException(error);
+    }
+  }
+
+  /**
+   * Returns the certificate chain the organization's agent stores with a did:x509
+   */
+  async getDidX509Chain(orgId: string, did: string): Promise<object> {
+    try {
+      const agentDetails = await this.agentServiceRepository.getOrgAgentDetails(orgId);
+      const getApiKey = await this.getOrgAgentApiKey(orgId);
+      const url = `${agentDetails.agentEndPoint}${CommonConstants.URL_AGENT_GET_DID_X509_CHAIN}/${encodeURIComponent(did)}`;
+
+      return await this.commonService.httpGet(url, { headers: { authorization: getApiKey } });
+    } catch (error) {
+      this.logger.error(`error in get did:x509 chain : ${JSON.stringify(error)}`);
+      throw new RpcException(error.response ? error.response : error);
+    }
+  }
+
+  /**
+   * Resolves a DID stored for the organization through the organization's agent. Nothing is written. Only stored
+   * DIDs are resolved, so the agent cannot be made to fetch arbitrary identifiers.
+   */
+  async resolveDid(orgId: string, did: string, source: 'local' | 'network' = 'local'): Promise<object> {
+    try {
+      const orgDids = await this.agentServiceRepository.getOrgDid(orgId);
+      const storedDid = orgDids.find((orgDid) => orgDid.did === did);
+      if (!storedDid) {
+        throw new NotFoundException(ResponseMessages.organisation.error.didNotFound);
+      }
+
+      const agentDetails = await this.agentServiceRepository.getOrgAgentDetails(orgId);
+      const getApiKey = await this.getOrgAgentApiKey(orgId);
+      const resolvePath = CommonConstants.URL_AGENT_RESOLVE_DID.replace('#', encodeURIComponent(did));
+      // The agent answers from its own record unless told to resolve over the network
+      const query = 'network' === source ? '?useLocalRecord=false' : '';
+      const url = `${agentDetails.agentEndPoint}${resolvePath}${query}`;
+
+      const resolved = await this.commonService.httpGet(url, { headers: { authorization: getApiKey } });
+
+      return {
+        ...resolved,
+        source: 'network' === source ? 'network' : 'local',
+        matchesStored: didDocumentsMatch(resolved?.didDocument, storedDid.didDocument)
+      };
+    } catch (error) {
+      this.logger.error(`error in resolve did : ${stringifyForLog(error)}`);
+      throw this.toRpcException(error);
+    }
+  }
+
+  /**
+   * Returns the KMS backend of a stored DID as reported by the organization's agent and records it on the DID
+   * when it is new or changed. Only stored DIDs are queried. An agent without the route, or one that does not
+   * report a backend, yields an unknown backend instead of an error.
+   */
+  async getDidKms(orgId: string, did: string): Promise<IDidKms> {
+    try {
+      const orgDids = await this.agentServiceRepository.getOrgDid(orgId);
+      const storedDid = orgDids.find((orgDid) => orgDid.did === did);
+      if (!storedDid) {
+        throw new NotFoundException(ResponseMessages.organisation.error.didNotFound);
+      }
+
+      const agentDetails = await this.agentServiceRepository.getOrgAgentDetails(orgId);
+      const getApiKey = await this.getOrgAgentApiKey(orgId);
+      const kmsPath = CommonConstants.URL_AGENT_GET_DID_KMS.replace('#', encodeURIComponent(did));
+      const url = `${agentDetails.agentEndPoint}${kmsPath}`;
+
+      let response;
+      try {
+        response = await this.commonService.httpGet(url, { headers: { authorization: getApiKey } });
+      } catch (error) {
+        if (this.isAgentRouteMissing(error)) {
+          return { did, kmsBackend: null, keys: [] };
+        }
+        throw error;
+      }
+
+      const kmsBackend = this.toKmsBackend(response?.kmsBackend);
+      if (!kmsBackend) {
+        return { did, kmsBackend: null, keys: [] };
+      }
+
+      if (storedDid.kmsBackend !== kmsBackend) {
+        await this.agentServiceRepository.updateDidKmsBackend(orgId, did, kmsBackend);
+      }
+
+      return { did, kmsBackend, keys: Array.isArray(response?.keys) ? response.keys : [] };
+    } catch (error) {
+      this.logger.error(`error in get did kms backend : ${stringifyForLog(error)}`);
+      throw this.toRpcException(error);
+    }
+  }
+
+  /**
+   * Only the known KMS backends are stored, anything else is treated as unknown
+   */
+  private toKmsBackend(value: unknown): string | null {
+    return 'string' === typeof value && (KMS_BACKENDS as readonly string[]).includes(value) ? value : null;
+  }
+
+  /**
+   * A 404 that is not a refused connection means the agent has no did:x509 route, i.e. it runs a version
+   * without did:x509 support
+   */
+  private isAgentRouteMissing(error): boolean {
+    const status = error?.getStatus?.() ?? error?.response?.statusCode ?? error?.status;
+    const reason = JSON.stringify(error?.getResponse?.() ?? error?.response ?? '');
+    return HttpStatus.NOT_FOUND === status && !reason.includes(CommonConstants.RESP_ERR_HTTP_ECONNREFUSED);
+  }
+
+  /**
+   * Converts an error into an RpcException that keeps the upstream status and message. Without this the gateway
+   * only sees a generic "Rpc Exception" and reports agent validation failures (an expired import session, a
+   * replayed envelope, ...) as 500 "Something went wrong!".
+   *
+   * Only client errors (4xx) carry the upstream reason. A server error can describe agent or platform internals, so
+   * the caller gets a generic message and the details stay in the redacted log line.
+   */
+  private toRpcException(error): RpcException {
+    if (error instanceof RpcException) {
+      return error;
+    }
+
+    const generic = ResponseMessages.errorMessages.serverError;
+    // CommonService reports an unreachable agent as a 404 whose text names the agent's internal address.
+    if (this.isConnectionRefused(error)) {
+      return new RpcException({ statusCode: HttpStatus.SERVICE_UNAVAILABLE, message: generic, error: generic });
+    }
+
+    const status = Number(error?.response?.statusCode ?? error?.response?.status ?? error?.status ?? error?.statusCode);
+    const statusCode =
+      Number.isInteger(status) && 400 <= status && 600 > status ? status : HttpStatus.INTERNAL_SERVER_ERROR;
+    if (HttpStatus.INTERNAL_SERVER_ERROR <= statusCode) {
+      return new RpcException({ statusCode, message: generic, error: generic });
+    }
+
+    // CommonService wraps an agent response as { statusCode, error: <agent body> }; local exceptions use
+    // { statusCode, message, error: '<reason phrase>' }, so only an agent body without a sibling message is a reason.
+    const agentError = error?.response?.error;
+    const agentMessage = 'object' === typeof agentError && agentError?.message ? agentError.message : undefined;
+    const upstreamMessage = 'string' === typeof agentError && !error?.response?.message ? agentError : undefined;
+    const message = agentMessage ?? upstreamMessage ?? error?.response?.message ?? error?.message;
+
+    const isText = 'string' === typeof message && 0 < message.length;
+    const isTextList =
+      Array.isArray(message) && 0 < message.length && message.every((entry) => 'string' === typeof entry);
+    const reason = isText || isTextList ? message : generic;
+    return new RpcException({ statusCode, message: reason, error: reason });
+  }
+
+  private isConnectionRefused(error): boolean {
+    const texts = [error?.message, error?.code, error?.response?.message, error?.response?.error];
+    return texts.some((text) => 'string' === typeof text && text.includes(CommonConstants.RESP_ERR_HTTP_ECONNREFUSED));
   }
 
   private constructUrl(agentDetails): string {
@@ -972,12 +1210,12 @@ export class AgentServiceService {
     }
   }
 
+  // A single updateMany already clears every DID of the organization. Issuing one per existing DID in
+  // parallel made identical statements lock the same rows against each other and deadlock (Postgres 40P01).
   private async updateAllDidsToNonPrimary(orgId, getDidByOrg): Promise<void> {
-    await Promise.all(
-      getDidByOrg.map(async () => {
-        await this.agentServiceRepository.updateIsPrimaryDid(orgId, false);
-      })
-    );
+    if (getDidByOrg?.length) {
+      await this.agentServiceRepository.updateIsPrimaryDid(orgId, false);
+    }
   }
 
   private async storeDid(createdDidDetails): Promise<OrgDid> {
@@ -1031,7 +1269,7 @@ export class AgentServiceService {
       );
       return createKeyPairResponse;
     } catch (error) {
-      this.logger.error(`error in createSecp256k1KeyPair : ${JSON.stringify(error)}`);
+      this.logger.error(`error in createSecp256k1KeyPair : ${stringifyForLog(error)}`);
       throw new RpcException(error.response ? error.response : error);
     }
   }
@@ -1499,6 +1737,26 @@ export class AgentServiceService {
     } catch (error) {
       const errorMsg = error.response ? JSON.stringify(error.response.data) : error.message;
       this.logger.error(`Error in oidcRevokeCredential in agent service : ${errorMsg}`);
+      throw error;
+    }
+  }
+
+  async didcommRevokeCredential(
+    url: string,
+    orgId: string,
+    listId: string,
+    index: number,
+    issuerDid: string
+  ): Promise<object> {
+    try {
+      const getApiKey = await this.getOrgAgentApiKey(orgId);
+      const data = await this.commonService
+        .httpPost(url, { listId, index, issuerDid }, { headers: { authorization: getApiKey } })
+        .then(async (response) => response);
+      return data;
+    } catch (error) {
+      const errorMsg = error.response ? JSON.stringify(error.response.data) : error.message;
+      this.logger.error(`Error in didcommRevokeCredential in agent service : ${errorMsg}`);
       throw error;
     }
   }
@@ -2215,7 +2473,7 @@ export class AgentServiceService {
         .then(async (response) => response);
       return x509Certificate;
     } catch (error) {
-      this.logger.error(`Error in creating x509 certificate in agent service : ${JSON.stringify(error)}`);
+      this.logger.error(`Error in creating x509 certificate in agent service : ${stringifyForLog(error)}`);
       throw error;
     }
   }

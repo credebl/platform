@@ -6,6 +6,7 @@ import {
   IConnectionDetails,
   ICreateConnectionInvitation,
   IDidCreate,
+  IDidX509Import,
   IGetCredDefAgentRedirection,
   IGetSchemaAgentRedirection,
   IIssuanceCreateOffer,
@@ -68,6 +69,50 @@ export class AgentServiceController {
   @MessagePattern({ cmd: 'create-did' })
   async createDid(payload: { createDidDto: IDidCreate; orgId: string; user: IUserRequestInterface }): Promise<object> {
     return this.agentServiceService.createDid(payload.createDidDto, payload.orgId, payload.user);
+  }
+
+  /**
+   * @returns a single-use key import session for the organization's agent
+   */
+  @MessagePattern({ cmd: 'create-did-import-session' })
+  async createDidImportSession(payload: { orgId: string; method: string }): Promise<object> {
+    return this.agentServiceService.createDidImportSession(payload.orgId, payload.method);
+  }
+
+  /**
+   * @returns the imported did:x509 and its KMS key
+   */
+  @MessagePattern({ cmd: 'import-did-x509' })
+  async importDidX509(payload: {
+    importDidX509Dto: IDidX509Import;
+    orgId: string;
+    user: IUserRequestInterface;
+  }): Promise<object> {
+    return this.agentServiceService.importDidX509(payload.importDidX509Dto, payload.orgId, payload.user);
+  }
+
+  /**
+   * @returns the certificate chain stored with a did:x509
+   */
+  @MessagePattern({ cmd: 'get-did-x509-chain' })
+  async getDidX509Chain(payload: { orgId: string; did: string }): Promise<object> {
+    return this.agentServiceService.getDidX509Chain(payload.orgId, payload.did);
+  }
+
+  /**
+   * @returns the live resolution of a DID stored for the organization
+   */
+  @MessagePattern({ cmd: 'resolve-did' })
+  async resolveDid(payload: { orgId: string; did: string; source?: 'local' | 'network' }): Promise<object> {
+    return this.agentServiceService.resolveDid(payload.orgId, payload.did, payload.source);
+  }
+
+  /**
+   * @returns the KMS backend of a DID stored for the organization, as reported by its agent
+   */
+  @MessagePattern({ cmd: 'get-did-kms' })
+  async getDidKms(payload: { orgId: string; did: string }): Promise<object> {
+    return this.agentServiceService.getDidKms(payload.orgId, payload.did);
   }
 
   @MessagePattern({ cmd: 'create-wallet' })
@@ -388,6 +433,23 @@ export class AgentServiceController {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async oidcDeleteCredentialOffer(payload: { url: string; orgId: string }): Promise<any> {
     return this.agentServiceService.oidcDeleteCredentialOffer(payload.url, payload.orgId);
+  }
+
+  @MessagePattern({ cmd: 'agent-service-didcomm-revoke-credential' })
+  async didcommRevokeCredential(payload: {
+    url: string;
+    orgId: string;
+    listId: string;
+    index: number;
+    issuerDid: string;
+  }): Promise<object> {
+    return this.agentServiceService.didcommRevokeCredential(
+      payload.url,
+      payload.orgId,
+      payload.listId,
+      payload.index,
+      payload.issuerDid
+    );
   }
 
   @MessagePattern({ cmd: 'agent-service-oid4vc-revoke-credential' })

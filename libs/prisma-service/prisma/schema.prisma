@@ -259,6 +259,12 @@ model org_dids {
   did                 String     @db.VarChar(500)
   didDocument         Json
   orgAgentId          String     @db.Uuid
+  isArchived          Boolean    @default(false)
+  archivedAt          DateTime?  @db.Timestamptz(6)
+  // Existing rows default to true: whether they ever issued credentials is unknown, so they are treated as used.
+  wasPrimary          Boolean    @default(true)
+  // KMS backend holding the DID keys: askar, node, openbao or mixed. Null when unknown (filled lazily from the agent).
+  kmsBackend          String?
   org_agents          org_agents @relation(fields: [orgAgentId], references: [id])
 }
 
@@ -393,9 +399,16 @@ model credentials {
   state                String        @default("")
   schemaId             String        @default("")
   credDefId            String        @default("")
+  statusListId         String?       @db.Uuid
+  statusListIndex      Int?
+  statusListUri        String?
+  credentialVersion    String?
+  revokedAt            DateTime?     @db.Timestamptz(6)
   orgId                String?       @db.Uuid
   organisation         organisation? @relation(fields: [orgId], references: [id])
   connections          connections?  @relation(fields: [connectionId], references: [connectionId])
+
+  @@unique([statusListId, statusListIndex])
 }
 
 model presentations {
@@ -596,6 +609,8 @@ model oidc_issuer {
   orgAgent                    org_agents             @relation(fields: [orgAgentId], references: [id])
   templates                   credential_templates[]
   batchCredentialIssuanceSize Int                    @default(0)
+  // Default holder binding methods for this issuer's templates; empty means use the per-format defaults
+  cryptographicBindingMethods String[]               @default([])
 
   orgId     String?  @db.Uuid
   isPrimary Boolean  @default(false)
@@ -620,6 +635,7 @@ model oid4vc_credentials {
   credentialConfigurationIds String[]
   issuedCredentials          String[]
   publicIssuerId              String
+  notifications              Json?
 
   organisation organisation @relation(fields: [orgId], references: [id], onDelete: Restrict)
 
@@ -667,6 +683,7 @@ model issued_oid4vc_credentials {
   createDateTime    DateTime @default(now()) @db.Timestamptz(6)
   updatedAt         DateTime @updatedAt
   statusListUri     String
+  revokedAt         DateTime? @db.Timestamptz(6)
 
   organisation organisation? @relation(fields: [orgId], references: [id], onDelete: Restrict)
 
@@ -713,6 +730,9 @@ model x509_certificates {
   certificateBase64 String
   isImported        Boolean  @default(false)
   keyId     String?
+  kmsBackend String?
+  // The certificates that follow certificateBase64 in the chain (base64 DER): each one issued by the next, root last.
+  certificateChain String[] @default([])
 
   createdAt           DateTime @default(now())
   createdBy           String   @db.Uuid

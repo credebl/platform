@@ -11,6 +11,7 @@ import {
   IsEnum,
   IsISO8601,
   IsNotEmpty,
+  IsIn,
   IsObject,
   IsOptional,
   IsString,
@@ -274,6 +275,16 @@ export class CredentialsIssuanceDto {
   @IsEnum(SUPPORTED_VC_VERSIONS, { message: 'VC version must be one of v1, v1.1, v2' })
   version?: VCVersion = DEFAULT_VC_VERSION;
 
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean({ message: 'isRevocable must be a boolean' })
+  isRevocable?: boolean;
+
+  @ApiPropertyOptional({ enum: ['v1.0', 'v2.0'], default: 'v1.0' })
+  @IsOptional()
+  @IsIn(['v1.0', 'v2.0'], { message: 'credentialVersion must be v1.0 or v2.0' })
+  credentialVersion?: 'v1.0' | 'v2.0';
+
   orgId: string;
 
   isValidateSchema?: boolean;
@@ -520,6 +531,16 @@ export class OOBCredentialDtoWithEmail {
   imageUrl?: string;
 
   isValidateSchema?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean({ message: 'isRevocable must be a boolean' })
+  isRevocable?: boolean;
+
+  @ApiPropertyOptional({ enum: ['v1.0', 'v2.0'], default: 'v1.0' })
+  @IsOptional()
+  @IsIn(['v1.0', 'v2.0'], { message: 'credentialVersion must be v1.0 or v2.0' })
+  credentialVersion?: 'v1.0' | 'v2.0';
 
   orgId: string;
 }

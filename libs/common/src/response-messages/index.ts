@@ -97,6 +97,12 @@ export const ResponseMessages = {
       clientCredentials: 'Client credentials fetched successfully',
       deleteCredentials: 'Organization client credentials deleted',
       orgDids: 'Organization DIDs fetched successfully',
+      orgDidDetails: 'Organization DID details fetched successfully',
+      didResolved: 'DID resolved successfully',
+      didKmsBackend: 'DID KMS backend fetched successfully',
+      didArchived: 'DID archived successfully',
+      didUnarchived: 'DID unarchived successfully',
+      didDeleted: 'DID deleted successfully',
       primaryDid: 'Primary DID updated successfully',
       didDetails: 'DID Details updated sucessfully',
       getOrganizationActivity: 'Organization activity count fetched successfully',
@@ -132,6 +138,16 @@ export const ResponseMessages = {
       invalidClient: 'Invalid client credentials',
       primaryDid: 'This DID is already set to primary DID',
       didNotFound: 'DID does not exist in organiation',
+      invalidDid: 'Invalid DID format',
+      didArchivePrimary: 'The primary DID cannot be archived, set another DID as primary first',
+      didArchivedPrimary: 'An archived DID cannot be set as primary, unarchive it first',
+      didDeleteNotAllowed: 'The DID cannot be deleted',
+      didDeletePrimary: 'It is the primary DID',
+      didDeleteWasPrimary: 'It has been the primary DID and may have issued credentials',
+      didDeleteSchemas: 'It is the publisher of schemas',
+      didDeleteStatusLists: 'It has issued status lists',
+      didDeleteHolderNotifications: 'It is referenced by holder notifications',
+      didDeleteInvitations: 'It is referenced by connection invitations',
       organizationNotFound: 'Organization not found',
       MaximumOrgsLimit: 'Limit reached: You can be associated with or create maximum 10 organizations.',
       adminTokenDetails: 'Error in generating admin token details',
@@ -370,6 +386,9 @@ export const ResponseMessages = {
       create: 'Organization wallet created successfully',
       createWallet: 'Wallet created successfully',
       createDid: 'Did created successfully',
+      createDidImportSession: 'DID key import session created successfully',
+      importDidX509: 'did:x509 imported successfully',
+      getDidX509Chain: 'did:x509 certificate chain fetched successfully',
       health: 'Agent health details retrieved successfully.',
       ledgerConfig: 'Ledger config details fetched successfully.',
       sign: 'Payload signed successfully.',
@@ -412,6 +431,13 @@ export const ResponseMessages = {
       invalidTenantIdIdFormat: 'Invalid tenantId format',
       requiredTenantId: 'Tenant Id is required',
       createDid: 'Error while creating DID',
+      createDidImportSession: 'Error while creating the DID key import session',
+      importDidX509: 'Error while importing did:x509',
+      getDidX509Chain: 'Error while fetching the did:x509 certificate chain',
+      didX509NotSupported:
+        'The organization agent does not support did:x509, upgrade the agent to a version that includes it',
+      didX509Invalid: 'did must be a did:x509',
+      didX509NotFound: 'did:x509 not found for this organization',
       networkMismatch: 'The network is mismatched.',
       didAlreadyExist: 'DID already exist',
       storeDid: 'Error while storing DID',
@@ -429,7 +455,8 @@ export const ResponseMessages = {
       keyType: 'Only ed25519 key type is supported',
       keyTypeWeb: 'Only ed25519 and bls12381g2 key type is supported',
       requiredEndorserDid: 'Role or endorser DID is required',
-      requiredPrivateKey: 'Privatekey is required for polygon method',
+      requiredPrivateKey:
+        'encryptedKey is required for polygon method. Request a key import session and send the encryptedKey envelope',
       privateKeyLength: 'Private key must be exactly 64 characters long',
       requiredSeed: 'Seed is required',
       baseWalletToken: 'Error while fetching base wallet token',
@@ -470,7 +497,8 @@ export const ResponseMessages = {
       notFound: 'Schema records not found',
       bulkProcess: 'Process initiated for bulk issuance',
       deleteIssuanceRecords: 'Issuance records deleted',
-      fileDetailsAndFileData: 'File details and File data fetched successfully'
+      fileDetailsAndFileData: 'File details and File data fetched successfully',
+      revoke: 'Credential revoked successfully'
     },
     error: {
       invalidCredentialRecordId: 'Please provide valid credential Record Id',
@@ -637,11 +665,23 @@ export const ResponseMessages = {
       getProofById: 'Proof presentation has been successfully received.',
       getProofPresentation: 'Proof presentations has been successfully received.',
       didList: 'DID list fetched sucessfully',
+      createDidImportSession: 'DID key import session created successfully',
       connectionById: 'Connection record fetched successfully',
       credentials: 'Credentials fetched successfully',
       credentialByRecordId: 'Credential fetched successfully',
       connectionList: 'Connection list fetched successfully',
-      basicMessageByConnectionId: 'Basic message fetched successfully'
+      basicMessageByConnectionId: 'Basic message fetched successfully',
+      sdJwtCredentials: 'SD-JWT credentials fetched successfully',
+      mdocCredentials: 'mDoc credentials fetched successfully',
+      w3cCredentials: 'W3C credentials fetched successfully',
+      decodeMdoc: 'mDoc credential decoded successfully',
+      decodeSdJwt: 'SD-JWT credential decoded successfully',
+      deleteCredential: 'Credential deleted successfully',
+      resolveCredentialOffer: 'Credential offer resolved successfully',
+      authorizationRequest: 'Authorization request initiated successfully',
+      requestCredential: 'Credential requested successfully',
+      resolveProofRequest: 'Proof request resolved successfully',
+      acceptProofRequestOid4vc: 'Proof request accepted successfully'
     },
     error: {
       baseWalletNotFound: 'Base wallet configuration not found',
@@ -709,12 +749,15 @@ export const ResponseMessages = {
       getById: 'OID4VC Credential offer details fetched successfully.',
       getAll: 'OID4VC Credential offers fetched successfully.',
       update: 'OID4VC Credential offer updated successfully.',
-      delete: 'OID4VC Credential offer deleted successfully.'
+      delete: 'OID4VC Credential offer deleted successfully.',
+      reissue: 'OID4VC Credential offer created again successfully.'
     },
     error: {
       errorCreateOffer: 'Error while creating OID4VC credential offer on agent.',
       errorUpdateOffer: 'Error while updating OID4VC credential offer on agent.',
       deleteFailed: 'Failed to delete OID4VC credential offer.',
+      invalidOfferId: 'Invalid OID4VC credential offer ID.',
+      invalidSessionId: 'Invalid OID4VC issuance session ID.',
       missingValidityInfo: 'Validity Info(validFrom, validTo) is required for validity of credential'
     }
   },
@@ -752,7 +795,8 @@ export const ResponseMessages = {
       deleteFailed: 'Failed to delete OID4VP session verifier.',
       verifierIdAlreadyExists: 'Verifier ID already exists for this verifier.',
       deleteTemplate: 'Error while deleting template.',
-      responseNotFound: 'Verification session response not found.'
+      responseNotFound: 'Verification session response not found.',
+      verificationFailed: 'Verification session failed and cannot be verified again.'
     }
   },
   oid4vpIntentToTemplate: {
@@ -797,6 +841,8 @@ export const ResponseMessages = {
         'Certificate date range collides with existing certificates for this organization, In order to active this you need to Inactivate the previous one.',
       notFound: 'x509 certificate record not found.',
       import: 'Failed to import x509 certificate',
+      requiredEncryptedKey:
+        'encryptedKey is required. Request a key import session with method x509-certificate and send the encryptedKey envelope.',
       errorDecode: 'Error while decoding x509 certificate.'
     }
   },

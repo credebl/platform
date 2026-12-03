@@ -213,8 +213,8 @@ S3 storage clients resolve their AWS credentials at runtime from the shared `sec
 The repository ships demo configuration and container artifacts for running OpenBao.
 
 - **Must** document the `ENABLE_BAO` and `SECRETS_PROVIDER` gating variables and the `BAO_URL`, `BAO_SECRET_PATH`, `BAO_ROLE_ID`, and `BAO_SECRET_ID` placeholders in `.env.demo`.
-- **Must** provide a `docker-compose.openbao.yml` that runs an `openbao/openbao` server exposing port 8200 with file-backed storage persisted on a named volume.
-- **Must** provide an HCL server configuration (`config.hcl`) declaring file storage at `/openbao/file`, a TCP listener on `0.0.0.0:8200` with TLS disabled, and the UI enabled.
+- **Must** provide a `docker-compose.openbao.yml` that runs an `openbao/openbao` server exposing port 8200 with single-node raft storage persisted on a named volume.
+- **Must** provide an HCL server configuration (`config.hcl`) declaring raft storage at `/openbao/file` (the `file` backend was removed in OpenBao 2.7), a TCP listener on `0.0.0.0:8200` with TLS disabled, and the UI enabled.
 - **Must** provide a `openbao-init.sh` script that idempotently initializes and unseals the server, enables KV v2 at `secret/`, enables AppRole auth, creates the `credebl` role scoped to the `credebl_*` paths, generates the `role_id`/`secret_id`, and stores the secret data from the matching environment variables.
 - **Will** require the operator to run `openbao-init.sh` once and copy the printed `BAO_ROLE_ID`/`BAO_SECRET_ID` into `.env.demo` before the platform can use the provider.
 

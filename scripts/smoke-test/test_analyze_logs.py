@@ -41,6 +41,9 @@ class ExpectedErrors(unittest.TestCase):
         other = RPC.replace(CTX, "11111111-2222-3333-4444-555555555555")
         self.assertEqual(run([FAILURE_125, RPC, other], SPINUP)[0], 1)
 
+    def test_unpaired_agent_service_error_alongside_exit_125_fails(self):
+        self.assertEqual(run([FAILURE_125, RPC], [SPINUP[1]])[0], 1)
+
     def test_other_provisioning_error_fails(self):
         self.assertEqual(run([FAILURE_125, f"{PREFIX}  ERROR [] boom"], SPINUP)[0], 1)
 

@@ -18,7 +18,8 @@ step() { printf '\n==> %s\n' "$*"; }
 
 if [ "${1:-}" = "--down" ]; then
   $COMPOSE --profile apps down -v --remove-orphans
-  rm -rf logs .env.smoke agent-config schemas
+  rm -rf logs .env.smoke agent-config schemas 2>/dev/null \
+    || docker run --rm -v "$PWD:/w" alpine rm -rf /w/logs /w/.env.smoke /w/agent-config /w/schemas
   exit 0
 fi
 
@@ -33,7 +34,8 @@ $COMPOSE --profile apps down -v --remove-orphans >/dev/null 2>&1 || true
 step "Generating .env.smoke"
 python3 make-env.py
 mkdir -p logs agent-config schemas; rm -f logs/*
-chmod 777 agent-config schemas
+# The services run as uid 1001; hand them the two bind-mounted directories instead of making them world-writable.
+docker run --rm -v "$PWD:/w" alpine sh -c 'chown 1001:1001 /w/agent-config /w/schemas && chmod 770 /w/agent-config /w/schemas' 
 
 step "Starting infrastructure"
 $COMPOSE up -d postgres nats redis openbao keycloak rustfs

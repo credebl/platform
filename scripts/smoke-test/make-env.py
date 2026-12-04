@@ -41,8 +41,10 @@ def main():
         lines = set_keys(lines, dict(a.split("=", 1) for a in sys.argv[1:]))
         open(OUT, "w").write("\n".join(lines) + "\n")
         return
-    db = "postgresql://postgres:postgres@postgres:5432/credebl"
+    db_password = secrets.token_hex(16)
+    db = f"postgresql://postgres:{db_password}@postgres:5432/credebl"
     values = {
+        "POSTGRES_PASSWORD": db_password, "WALLET_STORAGE_PASSWORD": f"'{db_password}'",
         "DATABASE_URL": f'"{db}"', "POOL_DATABASE_URL": f'"{db}"',
         "WALLET_STORAGE_HOST": "postgres", "NATS_URL": "nats://nats:4222", "NATS_AUTH_TYPE": "none",
         "NOTIFICATION_NATS_AUTH_TYPE": "none", "REDIS_HOST": "redis", "REDIS_PORT": "6379",

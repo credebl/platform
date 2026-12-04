@@ -96,6 +96,15 @@ export const redisCheck =
       });
     });
 
+/** Strips trailing slashes without a regular expression (a `/\/+$/` pattern backtracks on long runs of '/'). */
+const trimTrailingSlashes = (value: string): string => {
+  let end = value.length;
+  while (0 < end && '/' === value[end - 1]) {
+    end--;
+  }
+  return value.slice(0, end);
+};
+
 const httpProbe = async (url: string, accept: (status: number) => boolean, label: string): Promise<void> => {
   const response = await fetch(url, { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
   if (!accept(response.status)) {
@@ -111,7 +120,7 @@ export const keycloakCheck =
       throw new Error('KEYCLOAK_DOMAIN or KEYCLOAK_REALM is not set');
     }
     await httpProbe(
-      `${domain.replace(/\/+$/, '')}/realms/${realm}`,
+      `${trimTrailingSlashes(domain)}/realms/${realm}`,
       (status) => 200 === status,
       `Keycloak realm "${realm}"`
     );
@@ -125,7 +134,7 @@ export const openbaoCheck =
       throw new Error('BAO_URL is not set');
     }
     await httpProbe(
-      `${baseUrl.replace(/\/+$/, '')}/v1/sys/health`,
+      `${trimTrailingSlashes(baseUrl)}/v1/sys/health`,
       (status) => 200 === status || 429 === status,
       'OpenBao'
     );

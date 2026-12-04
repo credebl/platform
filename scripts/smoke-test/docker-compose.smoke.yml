@@ -12,9 +12,9 @@ services:
   postgres:
     container_name: smoke-postgres
     image: postgres:16
+    env_file: [./.env.smoke]   # POSTGRES_PASSWORD is generated per run by make-env.py
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
       POSTGRES_DB: credebl
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d credebl"]

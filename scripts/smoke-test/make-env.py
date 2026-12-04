@@ -38,7 +38,7 @@ def set_keys(lines, values):
 def main():
     if len(sys.argv) > 1:
         lines = read(OUT)
-        lines = set_keys(lines, dict(a.split("=", 1) for a in sys.argv[1:]))
+        lines = set_keys(lines, {key: value for key, value in (a.split("=", 1) for a in sys.argv[1:])})
         open(OUT, "w").write("\n".join(lines) + "\n")
         return
     db_password = secrets.token_hex(16)

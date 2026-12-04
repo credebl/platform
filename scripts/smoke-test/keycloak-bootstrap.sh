@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 KC=smoke-keycloak
 kc() { docker exec "$KC" /opt/keycloak/bin/kcadm.sh "$@"; }
-val() { grep -E "^$1=" .env.smoke | tail -1 | cut -d= -f2-; }
+val() { local key=$1; grep -E "^${key}=" .env.smoke | tail -1 | cut -d= -f2-; }
 
 REALM=$(val KEYCLOAK_REALM)
 MGMT_ID=$(val KEYCLOAK_MANAGEMENT_CLIENT_ID); MGMT_SECRET=$(val KEYCLOAK_MANAGEMENT_CLIENT_SECRET)
@@ -15,7 +15,7 @@ echo "==> Waiting for Keycloak admin API..."
 for i in $(seq 1 90); do
   kc config credentials --server http://localhost:8080 --realm master --user admin --password admin >/dev/null 2>&1 && break
   sleep 2
-  [ "$i" = 90 ] && { echo "Keycloak did not become ready" >&2; exit 1; }
+  [[ "$i" == 90 ]] && { echo "Keycloak did not become ready" >&2; exit 1; }
 done
 
 echo "==> Creating realm '$REALM'"
@@ -26,7 +26,7 @@ ROLES=(manage-users view-users query-users manage-clients view-clients query-cli
 for pair in "$MGMT_ID:$MGMT_SECRET" "$ADMIN_ID:$ADMIN_SECRET"; do
   id=${pair%%:*}; secret=${pair#*:}
   echo "==> Client '$id'"
-  if [ -z "$(kc get clients -r "$REALM" -q "clientId=$id" --fields id --format csv --noquotes 2>/dev/null)" ]; then
+  if [[ -z "$(kc get clients -r "$REALM" -q "clientId=$id" --fields id --format csv --noquotes 2>/dev/null)" ]]; then
     kc create clients -r "$REALM" -s "clientId=$id" -s enabled=true -s publicClient=false \
       -s serviceAccountsEnabled=true -s standardFlowEnabled=true -s directAccessGrantsEnabled=true \
       -s 'redirectUris=["*"]' -s "secret=$secret" >/dev/null

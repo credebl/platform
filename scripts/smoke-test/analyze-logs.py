@@ -29,8 +29,7 @@ EXPECTED = {
                            re.compile(r"AnyExceptionFilter caught error: .*exit code 125"),
                            re.compile(r"Its RpcException$")],
 }
-UP = re.compile(r"(\S+): all dependencies reachable \((.*)\)")
-DEP_LINE = re.compile(r"Dependencies.*?(\S+): (\w+) (connected \(\d+ms\)|NOT reachable.*)")
+UP = re.compile(r"(\S+): all dependencies reachable \(([^)]*)\)")
 STARTED = re.compile(r"successfully started|listening to NATS|is listening on port|Seed.*(complete|done)", re.I)
 
 

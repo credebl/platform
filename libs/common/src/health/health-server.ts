@@ -200,24 +200,23 @@ export const logDependencyStatus = async (
   checks: Record<string, HealthCheck>
 ): Promise<boolean> => {
   const startupLogger = new Logger('Dependencies');
-  const entries = await Promise.all(
-    Object.entries(checks).map(async ([name, check]): Promise<[string, boolean]> => {
-      for (let attempt = 1; attempt <= STARTUP_ATTEMPTS; attempt++) {
-        const started = Date.now();
-        try {
-          await withTimeout(name, check);
-          startupLogger.log(`${serviceName}: ${name} connected (${Date.now() - started}ms)`);
-          return [name, true];
-        } catch (error) {
-          if (STARTUP_ATTEMPTS === attempt) {
-            startupLogger.error(`${serviceName}: ${name} NOT reachable: ${(error as Error)?.message}`);
-            return [name, false];
-          }
-          await new Promise((resolve) => setTimeout(resolve, STARTUP_RETRY_DELAY_MS));
-        }
+  const probe = async (name: string, check: HealthCheck, attempt = 1): Promise<boolean> => {
+    const started = Date.now();
+    try {
+      await withTimeout(name, check);
+      startupLogger.log(`${serviceName}: ${name} connected (${Date.now() - started}ms)`);
+      return true;
+    } catch (error) {
+      if (STARTUP_ATTEMPTS === attempt) {
+        startupLogger.error(`${serviceName}: ${name} NOT reachable: ${(error as Error)?.message}`);
+        return false;
       }
-      return [name, false];
-    })
+      await new Promise((resolve) => setTimeout(resolve, STARTUP_RETRY_DELAY_MS));
+      return probe(name, check, attempt + 1);
+    }
+  };
+  const entries = await Promise.all(
+    Object.entries(checks).map(async ([name, check]): Promise<[string, boolean]> => [name, await probe(name, check)])
   );
   const summary = entries.map(([name, up]) => `${name}=${up ? 'up' : 'DOWN'}`).join(' ');
   const allUp = entries.every(([, up]) => up);
@@ -320,7 +319,10 @@ export const startMicroserviceHealth = (
   if (keycloak) {
     checks.keycloak = keycloakCheck();
   }
-  const storageProbe = storage ? storageCheck(Array.isArray(storage) ? storage : undefined) : undefined;
+  let storageProbe: HealthCheck | undefined;
+  if (storage) {
+    storageProbe = storageCheck(Array.isArray(storage) ? storage : undefined);
+  }
   if (storageProbe) {
     checks.rustfs = storageProbe;
   }

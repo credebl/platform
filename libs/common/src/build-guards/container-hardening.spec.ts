@@ -47,6 +47,18 @@ describe('service Dockerfiles', () => {
   );
 });
 
+describe('agent-provisioning image variants', () => {
+  it('leaves aws-cli out of the default image', () => {
+    expect(read('Dockerfiles/Dockerfile.agent-provisioning')).toContain('ARG INSTALL_AWS_CLI=false');
+  });
+
+  it('publishes an ECS variant built with aws-cli from the same Dockerfile', () => {
+    const workflow = read('.github/workflows/continuous-delivery.yml');
+    expect(workflow.match(/- agent-provisioning-ecs/g)).toHaveLength(2); // build and manifest matrices
+    expect(workflow).toContain('INSTALL_AWS_CLI=true');
+  });
+});
+
 describe('package.json', () => {
   const pkg = JSON.parse(read('package.json'));
 

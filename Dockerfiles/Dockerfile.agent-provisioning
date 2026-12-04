@@ -49,9 +49,10 @@ RUN /app/node_modules/.bin/prisma generate
 # Stage 3: Create the final image
 FROM  node:24-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
 
-# aws-cli (~210 MB, pulls in Python) is only used by the ECS/Fargate spin-up scripts.
-# Build with --build-arg INSTALL_AWS_CLI=false for on-premise / docker-only deployments.
-ARG INSTALL_AWS_CLI=true
+# aws-cli (~210 MB, pulls in Python, sqlite, cryptography, urllib3) is only used by the ECS/Fargate spin-up scripts.
+# The default image leaves it out (docker/on-premise deployments), which removes the Python-related vulnerability
+# findings. The ECS variant is published as `agent-provisioning-ecs`, built with --build-arg INSTALL_AWS_CLI=true.
+ARG INSTALL_AWS_CLI=false
 
 # curl is required by the spin-up scripts' readiness check (`curl .../agent`); the image shipped without it.
 # docker-cli + docker-compose (~61 MB) are enough to drive the host Docker socket;

@@ -58,9 +58,10 @@ def split_expected(svc, errors):
     if svc == "agent-service":
         # agent-service lines carry no context id, so correlate by shape: every exit-125 failure produces exactly one
         # natsCall + one _agentSpinup line. A lone or surplus line means a different failure, so nothing is exempt.
+        # Known limit: without a context id in these lines this is shape/count matching, not proof of the same request.
         counts = [sum(1 for line in errors if p.search(line)) for p in quota]
         if any(count != len(failures_125) for count in counts):
-            quota = {p: 0 for p in quota}
+            quota = dict.fromkeys(quota, 0)
     quota[RPC_EXCEPTION] = len(failures_125) if svc == "agent-provisioning" else 0
     expected, unexpected = [], []
     for line in errors:

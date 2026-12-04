@@ -85,7 +85,7 @@ describe('startup dependency logging wiring', () => {
     ['organization', /storage: true/],
     ['user', /keycloak: true/],
     ['ecosystem', /keycloak: true/],
-    ['utility', /storage: true/],
+    ['utility', /storage: \['STOREOBJECT_BUCKET'\]/],
     ['issuance', /redis: true/],
     ['issuance', /storage: true/],
     ['notification', /redis: true/]

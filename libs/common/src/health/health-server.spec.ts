@@ -141,7 +141,7 @@ describe('dependency checks', () => {
   });
 
   it('keycloakCheck fails when the configuration is incomplete', async () => {
-    await expect(keycloakCheck(undefined, 'credebl')()).rejects.toThrow('KEYCLOAK_DOMAIN');
+    await expect(keycloakCheck('', 'credebl')()).rejects.toThrow('KEYCLOAK_DOMAIN');
   });
 
   it('openbaoCheck accepts active (200) and standby (429) but rejects sealed (503)', async () => {
@@ -154,13 +154,15 @@ describe('dependency checks', () => {
     await expect(openbaoCheck(url)()).rejects.toThrow('HTTP 503');
   });
 
-  it('storageCheck is only defined for FILE_STORAGE_TYPE=rustfs', () => {
+  it('storageCheck is only defined for FILE_STORAGE_TYPE=rustfs and requires the named buckets', async () => {
     const original = process.env.FILE_STORAGE_TYPE;
     try {
       process.env.FILE_STORAGE_TYPE = 'aws';
       expect(storageCheck()).toBeUndefined();
       process.env.FILE_STORAGE_TYPE = 'rustfs';
       expect(storageCheck()).toBeInstanceOf(Function);
+      delete process.env.STOREOBJECT_BUCKET;
+      await expect(storageCheck(['STOREOBJECT_BUCKET'])?.()).rejects.toThrow('STOREOBJECT_BUCKET is not set');
     } finally {
       if (undefined === original) {
         delete process.env.FILE_STORAGE_TYPE;
@@ -168,6 +170,21 @@ describe('dependency checks', () => {
         process.env.FILE_STORAGE_TYPE = original;
       }
     }
+  });
+});
+
+describe('natsCheck', () => {
+  it('shares one connect attempt between overlapping calls', async () => {
+    const connect = jest
+      .fn()
+      .mockResolvedValue({ isClosed: () => false, flush: jest.fn().mockResolvedValue(undefined) });
+    jest.resetModules();
+    jest.doMock('nats', () => ({ connect }));
+    const { natsCheck } = await import('./health-server');
+    const check = natsCheck({});
+    await Promise.all([check(), check(), check()]);
+    expect(connect).toHaveBeenCalledTimes(1);
+    jest.dontMock('nats');
   });
 });
 

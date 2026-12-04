@@ -55,7 +55,7 @@ services:
       KC_HOSTNAME_STRICT: "false"
       KC_HEALTH_ENABLED: "true"
     ports:
-      - "18080:8080"
+      - "127.0.0.1:18080:8080"
 
   rustfs:
     container_name: smoke-rustfs
@@ -87,7 +87,7 @@ services:
     depends_on:
       seed: {condition: service_completed_successfully}
     ports:
-      - "15000:5000"
+      - "127.0.0.1:15000:5000"
 
   user:
     <<: *app

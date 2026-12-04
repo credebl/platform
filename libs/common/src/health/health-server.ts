@@ -62,10 +62,19 @@ export const prismaCheck =
  * so a reply from the server proves the broker is reachable and the credentials are accepted.
  */
 export const natsCheck = (options: ConnectionOptions): HealthCheck => {
-  let connection: NatsConnection | undefined;
+  let pending: Promise<NatsConnection> | undefined;
   return async () => {
-    if (!connection || connection.isClosed()) {
-      connection = await natsConnect({ ...options, name: 'health-check' });
+    // Overlapping calls (startup retries, readiness requests) share one connect attempt instead of leaking sockets.
+    if (!pending) {
+      pending = natsConnect({ ...options, name: 'health-check' });
+      pending.catch(() => {
+        pending = undefined;
+      });
+    }
+    const connection = await pending;
+    if (connection.isClosed()) {
+      pending = undefined;
+      throw new Error('NATS health connection is closed; reconnecting on the next check');
     }
     await connection.flush();
   };
@@ -107,8 +116,12 @@ const trimTrailingSlashes = (value: string): string => {
 
 const httpProbe = async (url: string, accept: (status: number) => boolean, label: string): Promise<void> => {
   const response = await fetch(url, { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
-  if (!accept(response.status)) {
-    throw new Error(`${label} responded with HTTP ${response.status}`);
+  try {
+    if (!accept(response.status)) {
+      throw new Error(`${label} responded with HTTP ${response.status}`);
+    }
+  } finally {
+    await response.body?.cancel().catch(() => undefined);
   }
 };
 
@@ -140,26 +153,30 @@ export const openbaoCheck =
     );
   };
 
+const STORAGE_BUCKET_ENV_VARS = ['FILE_SHARING_BUCKET', 'ORG_LOGO_BUCKET_NAME', 'STOREOBJECT_BUCKET'];
+
 /**
- * RustFS/S3 check: HeadBucket on every configured bucket with the service's own credentials.
- * Only defined for FILE_STORAGE_TYPE=rustfs; other storage types are not probed.
+ * RustFS/S3 check: HeadBucket with the service's own credentials. Only defined for FILE_STORAGE_TYPE=rustfs.
+ * `requiredBucketEnvVars` names the buckets the service really uses; the check fails when one of them is unset.
+ * Without it every configured bucket is probed (unset ones are skipped).
  */
-export const storageCheck = (): HealthCheck | undefined => {
+export const storageCheck = (requiredBucketEnvVars?: string[]): HealthCheck | undefined => {
   if ('rustfs' !== process.env.FILE_STORAGE_TYPE) {
     return undefined;
   }
   return async () => {
-    const buckets = [
-      process.env.FILE_SHARING_BUCKET,
-      process.env.ORG_LOGO_BUCKET_NAME,
-      process.env.STOREOBJECT_BUCKET
-    ].filter((bucket): bucket is string => Boolean(bucket));
-    if (!process.env.RUSTFS_ENDPOINT || 0 === buckets.length) {
-      throw new Error('RUSTFS_ENDPOINT or the storage bucket names are not set');
+    const names = requiredBucketEnvVars ?? STORAGE_BUCKET_ENV_VARS;
+    const unset = requiredBucketEnvVars ? names.filter((name) => !process.env[name]) : [];
+    if (0 < unset.length) {
+      throw new Error(`${unset.join(', ')} is not set`);
+    }
+    const buckets = names.map((name) => process.env[name]).filter((bucket): bucket is string => Boolean(bucket));
+    if (0 === buckets.length) {
+      throw new Error('No storage bucket names are set');
     }
     const { S3 } = await import('aws-sdk');
     const client = new S3({
-      endpoint: process.env.RUSTFS_ENDPOINT,
+      endpoint: process.env.RUSTFS_ENDPOINT || 'http://localhost:9000', // same default as RustFsStorageService
       accessKeyId: process.env.RUSTFS_ACCESS_KEY_ID,
       secretAccessKey: process.env.RUSTFS_SECRET_ACCESS_KEY,
       region: process.env.RUSTFS_REGION || process.env.AWS_REGION || 'us-east-1',
@@ -290,7 +307,7 @@ export const startMicroserviceHealth = (
     redis = false,
     keycloak = false,
     storage = false
-  }: { database?: boolean; redis?: boolean; keycloak?: boolean; storage?: boolean } = {}
+  }: { database?: boolean; redis?: boolean; keycloak?: boolean; storage?: boolean | string[] } = {}
 ): Server | undefined => {
   const checks: Record<string, HealthCheck> = { nats: natsCheck(natsOptions) };
   if (database) {
@@ -303,7 +320,7 @@ export const startMicroserviceHealth = (
   if (keycloak) {
     checks.keycloak = keycloakCheck();
   }
-  const storageProbe = storage ? storageCheck() : undefined;
+  const storageProbe = storage ? storageCheck(Array.isArray(storage) ? storage : undefined) : undefined;
   if (storageProbe) {
     checks.rustfs = storageProbe;
   }

@@ -18,9 +18,16 @@ IGNORE = [re.compile(p) for p in (
 # agent-service auto-spins-up the platform-admin agent at boot; agent-provisioning does that by running `docker run`
 # through the host Docker socket, which the smoke stack intentionally does not mount (it would start containers on the
 # host). These errors are therefore expected here and reported as notes, not failures.
+# Only the exact failure the smoke stack produces is exempt: provisioning exits 125 (docker run without a socket).
+# The exemptions apply only while agent-provisioning's own log shows that exit code; any other provisioning or
+# agent-service error (or the same messages without exit code 125) is reported as a real error.
+DOCKER_125 = re.compile(r"Agent provisioning script failed \(exit code 125\)")
 EXPECTED = {
-    "agent-service": [re.compile(r"wallet provision|Error in Agent spin up")],
-    "agent-provisioning": [re.compile(r"error in wallet provision|Agent provisioning script failed|AnyExceptionFilter|Its RpcException")],
+    "agent-service": [re.compile(r"\[natsCall\] - error in wallet provision : \{\}$"),
+                      re.compile(r"\[_agentSpinup\] - Error in Agent spin up : \{\}$")],
+    "agent-provisioning": [re.compile(r"\[walletProvision\] - error in wallet provision: Agent provisioning script failed \(exit code 125\)$"),
+                           re.compile(r"AnyExceptionFilter caught error: .*exit code 125"),
+                           re.compile(r"Its RpcException$")],
 }
 UP = re.compile(r"(\S+): all dependencies reachable \((.*)\)")
 DEP_LINE = re.compile(r"Dependencies.*?(\S+): (\w+) (connected \(\d+ms\)|NOT reachable.*)")
@@ -31,6 +38,8 @@ def clean(path):
     return [ANSI.sub("", l.rstrip()) for l in open(path, errors="replace")]
 
 
+docker_path = os.path.join(LOGS, "agent-provisioning.log")
+docker_125 = os.path.exists(docker_path) and any(DOCKER_125.search(l) for l in clean(docker_path))
 rows, failed = [], False
 for path in sorted(glob.glob(os.path.join(LOGS, "*.log"))):
     svc = os.path.basename(path)[:-4]
@@ -40,7 +49,7 @@ for path in sorted(glob.glob(os.path.join(LOGS, "*.log"))):
     health_file = os.path.join(LOGS, f"{svc}.health")
     health = open(health_file).read().strip() if os.path.exists(health_file) else ""
     all_errors = [l for l in lines if ERROR.search(l) and not any(p.search(l) for p in IGNORE)]
-    exp = EXPECTED.get(svc, [])
+    exp = EXPECTED.get(svc, []) if docker_125 else []
     expected = [l for l in all_errors if any(p.search(l) for p in exp)]
     errors = [l for l in all_errors if l not in expected]
     warns = [l for l in lines if WARN.search(l) and not any(p.search(l) for p in IGNORE)]

@@ -33,7 +33,7 @@ $COMPOSE --profile apps down -v --remove-orphans >/dev/null 2>&1 || true
 
 step "Generating .env.smoke"
 python3 make-env.py
-mkdir -p logs agent-config schemas; rm -f logs/*
+rm -rf logs; mkdir -p logs agent-config schemas
 # The services run as uid 1001; hand them the two bind-mounted directories instead of making them world-writable.
 docker run --rm -v "$PWD:/w" alpine sh -c 'chown 1001:1001 /w/agent-config /w/schemas && chmod 770 /w/agent-config /w/schemas' 
 
@@ -73,7 +73,7 @@ $COMPOSE up -d schema-file-server
 $COMPOSE --profile apps up -d "${APPS[@]}"
 
 step "Waiting for the services (up to 4 minutes)"
-ready() { docker exec "smoke-$1" node -e "fetch('http://127.0.0.1:8081/health/ready').then(async r=>{console.log(r.status+' '+await r.text());process.exit(r.status===200?0:1)}).catch(e=>{console.log('ERR '+e.message);process.exit(1)})" 2>/dev/null; }
+ready() { docker exec "smoke-$1" node -e "fetch('http://127.0.0.1:8081/health/ready',{signal:AbortSignal.timeout(5000)}).then(async r=>{console.log(r.status+' '+await r.text());process.exit(r.status===200?0:1)}).catch(e=>{console.log('ERR '+e.message);process.exit(1)})" 2>/dev/null; }
 deadline=$((SECONDS+240))
 while [ $SECONDS -lt $deadline ]; do
   pending=0
@@ -92,7 +92,7 @@ for s in "${APPS[@]}"; do
   docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}}' "smoke-$s" > "logs/$s.state"
   [ "$s" = seed ] || [ "$s" = api-gateway ] || ready "$s" > "logs/$s.health" || true
 done
-curl -s -o logs/api-gateway.health.body -w '%{http_code} ' "http://localhost:15000/platform/health" > logs/api-gateway.health || true
+curl -s --max-time 10 -o logs/api-gateway.health.body -w '%{http_code} ' "http://localhost:15000/platform/health" > logs/api-gateway.health || true
 # /platform/health is JWT-guarded by design: 401 proves the gateway is up and serving; startup dependency log lines prove its connections.
 mkdir -p logs/infra
 for infra in postgres nats redis openbao keycloak rustfs schema-file-server; do docker logs "smoke-$infra" > "logs/infra/$infra.log" 2>&1 || true; done

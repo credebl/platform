@@ -65,7 +65,19 @@ if [[ "$sealed" == "true" ]]; then
     exit 1
   fi
   echo_step "Unsealing OpenBao..."
-  docker exec "$CONTAINER_NAME" bao operator unseal "$BAO_UNSEAL_KEY" >/dev/null
+  # Right after 'operator init' the raft backend may still be settling, so the first unseal can fail; retry.
+  unsealed="false"
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if docker exec "$CONTAINER_NAME" bao operator unseal "$BAO_UNSEAL_KEY" >/dev/null 2>&1; then
+      unsealed="true"
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$unsealed" != "true" ]]; then
+    echo "ERROR: OpenBao could not be unsealed after 10 attempts." >&2
+    exit 1
+  fi
 fi
 
 if [[ -z "$BAO_ROOT_TOKEN" ]]; then

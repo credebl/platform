@@ -1,5 +1,5 @@
 # Stage 1: Build the application
-FROM node:24-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS build
+FROM node:24-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS build
 RUN apk update && apk upgrade && apk add --no-cache openssl \
     && rm -rf /var/cache/apk/*
 RUN npm install -g pnpm@9.15.9 --ignore-scripts
@@ -15,7 +15,7 @@ RUN pnpm run build ecosystem
 # `pnpm prune --prod` left the dev tooling (eslint, jest, typescript, webpack, ...) in node_modules in this
 # workspace (~220 MB), so the runtime tree is installed directly with --prod instead. `prisma` is a prod
 # dependency because every service runs `prisma migrate deploy` at startup.
-FROM node:24-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS prod-deps
+FROM node:24-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS prod-deps
 RUN apk update && apk upgrade && apk add --no-cache openssl \
     && rm -rf /var/cache/apk/* \
     && npm install -g pnpm@9.15.9 --ignore-scripts
@@ -30,14 +30,16 @@ WORKDIR /app/libs/prisma-service
 RUN /app/node_modules/.bin/prisma generate
 
 # Stage 3: Create the final image
-FROM node:24-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1
+FROM node:24-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
 RUN apk update && apk upgrade && apk add --no-cache openssl \
     && rm -rf /var/cache/apk/* \
     && addgroup -g 1001 -S nodejs \
-    && adduser -S nextjs -u 1001
+    && adduser -S nextjs -u 1001 \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
 COPY --from=build /app/dist/apps/ecosystem/ ./dist/apps/ecosystem/
 COPY --from=build /app/libs/ ./libs/
 COPY --from=prod-deps /app/node_modules ./node_modules
 USER nextjs
-CMD ["sh", "-c", "cd libs/prisma-service && npx prisma migrate deploy && cd ../.. && node dist/apps/ecosystem/main.js"]
+CMD ["sh", "-c", "cd libs/prisma-service && /app/node_modules/.bin/prisma migrate deploy && cd ../.. && node dist/apps/ecosystem/main.js"]

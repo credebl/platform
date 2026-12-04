@@ -10,6 +10,15 @@ import { HttpAdapterHost, NestFactory, Reflector } from '@nestjs/core';
 import { AllExceptionsFilter } from '@credebl/common/exception-handler';
 import { type MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { getNatsOptions } from '@credebl/common/nats.config';
+import {
+  keycloakCheck,
+  logDependencyStatus,
+  natsCheck,
+  openbaoCheckIfEnabled,
+  prismaCheck,
+  storageCheck
+} from '@credebl/common/health/health-server';
+import { PrismaService } from '@credebl/prisma-service';
 
 import helmet from 'helmet';
 import { CommonConstants } from '@credebl/common/common.constant';
@@ -41,13 +50,14 @@ async function bootstrap(): Promise<void> {
 
   app.useLogger(app.get(NestjsLoggerServiceAdapter));
 
+  const natsOptions = getNatsOptions(
+    CommonConstants.API_GATEWAY_SERVICE,
+    process.env.API_GATEWAY_NKEY_SEED,
+    process.env.NATS_CREDS_FILE
+  );
   app.connectMicroservice<MicroserviceOptions>({
     transport: Transport.NATS,
-    options: getNatsOptions(
-      CommonConstants.API_GATEWAY_SERVICE,
-      process.env.API_GATEWAY_NKEY_SEED,
-      process.env.NATS_CREDS_FILE
-    )
+    options: natsOptions
   });
 
   const expressApp = app.getHttpAdapter().getInstance();
@@ -192,6 +202,20 @@ async function bootstrap(): Promise<void> {
   Logger.log('API-Gateway is listening to NATS', 'NATS-CONNECTION');
   await app.listen(process.env.API_GATEWAY_PORT, `${process.env.API_GATEWAY_HOST}`);
   Logger.log(`API Gateway is listening on port ${process.env.API_GATEWAY_PORT}`, 'Success');
+
+  // Probe and log every dependency the gateway talks to (one line each), like the microservices do
+  const dependencyChecks = {
+    nats: natsCheck(natsOptions),
+    database: prismaCheck(app.get(PrismaService, { strict: false })),
+    keycloak: keycloakCheck()
+  };
+  const storageProbe = storageCheck();
+  const openbaoProbe = openbaoCheckIfEnabled();
+  void logDependencyStatus('api-gateway', {
+    ...dependencyChecks,
+    ...(storageProbe ? { rustfs: storageProbe } : {}),
+    ...(openbaoProbe ? { openbao: openbaoProbe } : {})
+  });
 
   if ('true' === process.env.DB_ALERT_ENABLE?.trim()?.toLowerCase()) {
     // in case it is enabled, log that

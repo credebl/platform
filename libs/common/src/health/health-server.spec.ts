@@ -1,6 +1,15 @@
 import { AddressInfo } from 'node:net';
 import { Server } from 'node:http';
-import { createHealthRequestHandler, prismaCheck, runChecks, startHealthServer } from './health-server';
+import {
+  createHealthRequestHandler,
+  keycloakCheck,
+  logDependencyStatus,
+  openbaoCheck,
+  prismaCheck,
+  runChecks,
+  startHealthServer,
+  storageCheck
+} from './health-server';
 import { createServer } from 'node:http';
 
 const listen = (checks: Record<string, () => Promise<void>>): Promise<{ server: Server; url: string }> =>
@@ -109,5 +118,76 @@ describe('startHealthServer', () => {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/health/live`);
     expect(res.status).toBe(200);
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+});
+
+describe('dependency checks', () => {
+  let server: Server;
+  afterEach(() => new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve())));
+
+  const serve = (statusFor: (url: string) => number): Promise<string> =>
+    new Promise((resolve) => {
+      server = createServer((req, res) => {
+        res.writeHead(statusFor(req.url ?? ''));
+        res.end('{}');
+      });
+      server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
+    });
+
+  it('keycloakCheck passes when the realm answers 200 and fails on 404', async () => {
+    const url = await serve((u) => ('/realms/credebl' === u ? 200 : 404));
+    await expect(keycloakCheck(`${url}/`, 'credebl')()).resolves.toBeUndefined();
+    await expect(keycloakCheck(url, 'missing')()).rejects.toThrow('HTTP 404');
+  });
+
+  it('keycloakCheck fails when the configuration is incomplete', async () => {
+    await expect(keycloakCheck(undefined, 'credebl')()).rejects.toThrow('KEYCLOAK_DOMAIN');
+  });
+
+  it('openbaoCheck accepts active (200) and standby (429) but rejects sealed (503)', async () => {
+    let status = 200;
+    const url = await serve(() => status);
+    await expect(openbaoCheck(url)()).resolves.toBeUndefined();
+    status = 429;
+    await expect(openbaoCheck(url)()).resolves.toBeUndefined();
+    status = 503;
+    await expect(openbaoCheck(url)()).rejects.toThrow('HTTP 503');
+  });
+
+  it('storageCheck is only defined for FILE_STORAGE_TYPE=rustfs', () => {
+    const original = process.env.FILE_STORAGE_TYPE;
+    try {
+      process.env.FILE_STORAGE_TYPE = 'aws';
+      expect(storageCheck()).toBeUndefined();
+      process.env.FILE_STORAGE_TYPE = 'rustfs';
+      expect(storageCheck()).toBeInstanceOf(Function);
+    } finally {
+      if (undefined === original) {
+        delete process.env.FILE_STORAGE_TYPE;
+      } else {
+        process.env.FILE_STORAGE_TYPE = original;
+      }
+    }
+  });
+});
+
+describe('logDependencyStatus', () => {
+  it('returns true when every dependency is reachable', async () => {
+    await expect(
+      logDependencyStatus('svc', { database: async () => undefined, nats: async () => undefined })
+    ).resolves.toBe(true);
+  });
+
+  it('retries, then reports false when a dependency stays down', async () => {
+    jest.useFakeTimers();
+    try {
+      const failing = jest.fn().mockRejectedValue(new Error('connection refused'));
+      const result = logDependencyStatus('svc', { redis: failing, nats: async () => undefined });
+      await jest.advanceTimersByTimeAsync(5000);
+      await expect(result).resolves.toBe(false);
+      expect(failing).toHaveBeenCalledTimes(3);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

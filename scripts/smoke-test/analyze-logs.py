@@ -30,7 +30,16 @@ EXPECTED_PATTERNS = {
                            re.compile(r"AnyExceptionFilter caught error: .*exit code 125")],
 }
 RPC_EXCEPTION = re.compile(r"Its RpcException$")
-UP = re.compile(r"(\S+): all dependencies reachable \(([^)]*)\)")
+UP_MARKER = ": all dependencies reachable ("
+
+
+def dependency_summary(line):
+    """Text inside the parentheses of '<svc>: all dependencies reachable (...)', or None (string search, no regex)."""
+    start = line.find(UP_MARKER)
+    if start < 0:
+        return None
+    start += len(UP_MARKER)
+    return line[start:line.find(")", start)]
 STARTED = re.compile(r"successfully started|listening to NATS|is listening on port|Seed.*(complete|done)", re.I)
 
 
@@ -70,7 +79,7 @@ for path in sorted(glob.glob(os.path.join(LOGS, "*.log"))):
     all_errors = [l for l in lines if ERROR.search(l) and not any(p.search(l) for p in IGNORE)]
     expected, errors = split_expected(svc, all_errors)
     warns = [l for l in lines if WARN.search(l) and not any(p.search(l) for p in IGNORE)]
-    deps = next((m.group(2) for m in (UP.search(l) for l in lines) if m), None)
+    deps = next((s for s in map(dependency_summary, lines) if s is not None), None)
     started = any(STARTED.search(l) for l in lines)
     one_shot = svc == "seed"
     ok_state = state.startswith("exited exit=0") if one_shot else state.startswith("running")

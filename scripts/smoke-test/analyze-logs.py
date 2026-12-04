@@ -19,16 +19,17 @@ IGNORE = [re.compile(p) for p in (
 # through the host Docker socket, which the smoke stack intentionally does not mount (it would start containers on the
 # host). These errors are therefore expected here and reported as notes, not failures.
 # Only the exact failure the smoke stack produces is exempt: provisioning exits 125 (docker run without a socket).
-# The exemptions apply only while agent-provisioning's own log shows that exit code; any other provisioning or
-# agent-service error (or the same messages without exit code 125) is reported as a real error.
-DOCKER_125 = re.compile(r"Agent provisioning script failed \(exit code 125\)")
-EXPECTED = {
+# Each exemption is a quota tied to the number of such failures (and, for RpcException, to their context ids), so
+# an additional or unrelated provisioning/agent-service error in the same run is still reported as a real error.
+PROVISION_125 = re.compile(r"\[walletProvision\] - error in wallet provision: Agent provisioning script failed \(exit code 125\)$")
+CONTEXT_ID = re.compile(r"\(([0-9a-f-]{36})\)")
+EXPECTED_PATTERNS = {
     "agent-service": [re.compile(r"\[natsCall\] - error in wallet provision : \{\}$"),
                       re.compile(r"\[_agentSpinup\] - Error in Agent spin up : \{\}$")],
-    "agent-provisioning": [re.compile(r"\[walletProvision\] - error in wallet provision: Agent provisioning script failed \(exit code 125\)$"),
-                           re.compile(r"AnyExceptionFilter caught error: .*exit code 125"),
-                           re.compile(r"Its RpcException$")],
+    "agent-provisioning": [PROVISION_125,
+                           re.compile(r"AnyExceptionFilter caught error: .*exit code 125")],
 }
+RPC_EXCEPTION = re.compile(r"Its RpcException$")
 UP = re.compile(r"(\S+): all dependencies reachable \(([^)]*)\)")
 STARTED = re.compile(r"successfully started|listening to NATS|is listening on port|Seed.*(complete|done)", re.I)
 
@@ -38,7 +39,26 @@ def clean(path):
 
 
 docker_path = os.path.join(LOGS, "agent-provisioning.log")
-docker_125 = os.path.exists(docker_path) and any(DOCKER_125.search(l) for l in clean(docker_path))
+failures_125 = [l for l in (clean(docker_path) if os.path.exists(docker_path) else []) if PROVISION_125.search(l)]
+failure_ids = {m.group(1) for m in (CONTEXT_ID.search(l) for l in failures_125) if m}
+
+
+def split_expected(svc, errors):
+    """Returns (expected, unexpected); every exemption is limited to one line per known exit-125 failure."""
+    quota = {p: len(failures_125) for p in EXPECTED_PATTERNS.get(svc, [])}
+    quota[RPC_EXCEPTION] = len(failures_125) if svc == "agent-provisioning" else 0
+    expected, unexpected = [], []
+    for line in errors:
+        matched = next((p for p in quota if p.search(line)), None)
+        ctx = CONTEXT_ID.search(line)
+        if matched is RPC_EXCEPTION and not (ctx and ctx.group(1) in failure_ids):
+            matched = None
+        if matched is not None and quota[matched] > 0:
+            quota[matched] -= 1
+            expected.append(line)
+        else:
+            unexpected.append(line)
+    return expected, unexpected
 rows, failed = [], False
 for path in sorted(glob.glob(os.path.join(LOGS, "*.log"))):
     svc = os.path.basename(path)[:-4]
@@ -48,9 +68,7 @@ for path in sorted(glob.glob(os.path.join(LOGS, "*.log"))):
     health_file = os.path.join(LOGS, f"{svc}.health")
     health = open(health_file).read().strip() if os.path.exists(health_file) else ""
     all_errors = [l for l in lines if ERROR.search(l) and not any(p.search(l) for p in IGNORE)]
-    exp = EXPECTED.get(svc, []) if docker_125 else []
-    expected = [l for l in all_errors if any(p.search(l) for p in exp)]
-    errors = [l for l in all_errors if l not in expected]
+    expected, errors = split_expected(svc, all_errors)
     warns = [l for l in lines if WARN.search(l) and not any(p.search(l) for p in IGNORE)]
     deps = next((m.group(2) for m in (UP.search(l) for l in lines) if m), None)
     started = any(STARTED.search(l) for l in lines)

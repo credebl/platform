@@ -73,16 +73,19 @@ $COMPOSE up -d schema-file-server
 $COMPOSE --profile apps up -d "${APPS[@]}"
 
 step "Waiting for the services (up to 4 minutes)"
-ready() { local svc=$1; docker exec "smoke-$svc" node -e "fetch('http://127.0.0.1:8081/health/ready',{signal:AbortSignal.timeout(5000)}).then(async r=>{console.log(r.status+' '+await r.text());process.exit(r.status===200?0:1)}).catch(e=>{console.log('ERR '+e.message);process.exit(1)})" 2>/dev/null; }
+ready() { local svc=$1 ms=$2; docker exec "smoke-$svc" node -e "fetch('http://127.0.0.1:8081/health/ready',{signal:AbortSignal.timeout($ms)}).then(async r=>{console.log(r.status+' '+await r.text());process.exit(r.status===200?0:1)}).catch(e=>{console.log('ERR '+e.message);process.exit(1)})" 2>/dev/null; }
 deadline=$((SECONDS+240))
 while [[ $SECONDS -lt $deadline ]]; do
   pending=0
   for s in "${APPS[@]}"; do
     [[ "$s" == seed || "$s" == api-gateway ]] && continue
-    ready "$s" >/dev/null || pending=$((pending+1))
+    remaining=$((deadline-SECONDS))
+    [[ $remaining -le 0 ]] && { pending=$((pending+1)); continue; }   # out of budget: count as not ready
+    ready "$s" $(( (remaining < 5 ? remaining : 5) * 1000 )) >/dev/null || pending=$((pending+1))
   done
   [[ "$(docker inspect -f '{{.State.Status}}' smoke-seed)" == exited && $pending -eq 0 ]] && break
-  sleep 5
+  remaining=$((deadline-SECONDS))
+  [[ $remaining -gt 0 ]] && sleep $(( remaining < 5 ? remaining : 5 ))
 done
 sleep 15   # let the post-startup dependency probes and gateway config finish logging
 
@@ -90,7 +93,7 @@ step "Collecting logs and health"
 for s in "${APPS[@]}"; do
   docker logs "smoke-$s" > "logs/$s.log" 2>&1 || true
   docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}}' "smoke-$s" > "logs/$s.state"
-  [[ "$s" == seed || "$s" == api-gateway ]] || ready "$s" > "logs/$s.health" || true
+  [[ "$s" == seed || "$s" == api-gateway ]] || ready "$s" 5000 > "logs/$s.health" || true
 done
 curl -s --max-time 10 -o logs/api-gateway.health.body -w '%{http_code} ' "http://localhost:15000/platform/health" > logs/api-gateway.health || true
 # /platform/health is JWT-guarded by design: 401 proves the gateway is up and serving; startup dependency log lines prove its connections.

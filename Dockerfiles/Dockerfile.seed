@@ -1,5 +1,5 @@
 # Stage 1: Build. Only compiles the seed script to plain JS, so the runtime needs neither ts-node nor typescript
-FROM node:24-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS build
+FROM node:26-alpine3.25@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS build
 RUN apk update && apk upgrade && apk add --no-cache openssl \
     && rm -rf /var/cache/apk/* \
     && npm install -g pnpm@9.15.9 --ignore-scripts
@@ -19,7 +19,7 @@ RUN node_modules/.bin/tsc libs/prisma-service/prisma/seed.ts --rootDir libs --ou
       --target es2021 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --types node
 
 # Stage 2: Production-only dependencies. Identical to the service images' stage, so the node_modules layer is shared.
-FROM node:24-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS prod-deps
+FROM node:26-alpine3.25@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS prod-deps
 RUN apk update && apk upgrade && apk add --no-cache openssl \
     && rm -rf /var/cache/apk/* \
     && npm install -g pnpm@9.15.9 --ignore-scripts
@@ -34,7 +34,7 @@ WORKDIR /app/libs/prisma-service
 RUN /app/node_modules/.bin/prisma generate
 
 # Stage 3: Create the final image
-FROM node:24-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
+FROM node:26-alpine3.25@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
 RUN apk update && apk upgrade && apk add --no-cache \
     postgresql-client \
     openssl \

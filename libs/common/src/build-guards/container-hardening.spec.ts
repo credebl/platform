@@ -21,7 +21,7 @@ describe('service Dockerfiles', () => {
       for (const line of read(`Dockerfiles/${name}`)
         .split('\n')
         .filter((l) => l.startsWith('FROM '))) {
-        expect(line).toMatch(/^FROM\s+node:24-alpine3\.\d+@sha256:[0-9a-f]{64}/);
+        expect(line).toMatch(/^FROM\s+node:26-alpine3\.\d+@sha256:[0-9a-f]{64}/);
         bases.add(line.split(/\s+/)[1]);
       }
     }

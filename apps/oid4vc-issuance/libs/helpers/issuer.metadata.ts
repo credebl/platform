@@ -11,6 +11,7 @@ import {
   SdJwtTemplate
 } from 'apps/oid4vc-issuance/interfaces/oid4vc-template.interfaces';
 import { CredentialFormat } from '@credebl/enum/enum';
+import { buildCredentialContext, contextUrlsOnly, getTemplateVcVersion } from '@credebl/common/vc';
 
 type AttributeDisplay = { name: string; locale: string };
 
@@ -300,6 +301,11 @@ export function buildMdocCredentialConfig(name: string, template: MdocTemplate):
   };
 }
 
+function getTemplateCredentialContext(template: SdJwtTemplate): string[] {
+  // OID4VCI issuer metadata lists context URLs only
+  return contextUrlsOnly(buildCredentialContext(template.context, getTemplateVcVersion(template)));
+}
+
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export function buildJwtVcJsonLdCredentialConfig(
   name: string,
@@ -333,7 +339,7 @@ export function buildJwtVcJsonLdCredentialConfig(
         }
       },
       credential_definition: {
-        '@context': ['https://www.w3.org/2018/credentials/v1'],
+        '@context': getTemplateCredentialContext(template),
         type: ['VerifiableCredential', typeName]
       },
       credential_metadata: {
@@ -365,7 +371,11 @@ export function buildLdpVcCredentialConfig(name: string, template: SdJwtTemplate
       format: CredentialFormat.LdpVc,
       scope: credentialScope,
       vct: template.vct,
-      credential_signing_alg_values_supported: ['Ed25519Signature2018', 'Ed25519Signature2020', 'EdDSA'],
+      // VCDM 2.0 JSON-LD credentials are secured with a Data Integrity proof (`di_vc`) using the eddsa-jcs-2022 cryptosuite
+      credential_signing_alg_values_supported:
+        'v2' === getTemplateVcVersion(template)
+          ? ['eddsa-jcs-2022']
+          : ['Ed25519Signature2018', 'Ed25519Signature2020', 'EdDSA'],
       cryptographic_binding_methods_supported: resolveBindingMethods(template, STATIC_BINDING_METHODS_FOR_LDP_VC),
       proof_types_supported: {
         jwt: {
@@ -373,7 +383,7 @@ export function buildLdpVcCredentialConfig(name: string, template: SdJwtTemplate
         }
       },
       credential_definition: {
-        '@context': ['https://www.w3.org/2018/credentials/v1'],
+        '@context': getTemplateCredentialContext(template),
         type: ['VerifiableCredential', typeName]
       },
       credential_metadata: {

@@ -3,6 +3,7 @@ import { AutoAccept, SchemaType } from '@credebl/enum/enum';
 import { Prisma, organisation } from '@prisma/client';
 
 import { IPrettyVc } from '@credebl/common/interfaces/issuance.interface';
+import { VCVersion } from '@credebl/common/vc';
 import { IUserRequest } from '@credebl/user-request/user-request.interface';
 import { IUserRequestInterface } from 'apps/agent-service/src/interface/agent-service.interface';
 import { IssueCredentialType } from 'apps/api-gateway/src/issuance/interfaces';
@@ -43,6 +44,7 @@ export interface IIssuance {
   label?: string;
   credentialType: string;
   isValidateSchema?: string;
+  version?: VCVersion;
   isRevocable?: boolean;
   credentialVersion?: 'v1.0' | 'v2.0';
 }
@@ -155,14 +157,17 @@ export interface ICredentialAttributesInterface {
 }
 
 export interface ICredential {
-  '@context': string[];
+  '@context': string[] | [];
   type: string[];
   prettyVc?: IPrettyVc;
-  issuer?: {
-    id: string;
-  };
+  issuer?:
+    | {
+        id: string;
+      }
+    | string;
   issuanceDate?: string;
   validFrom?: string;
+  expirationDate?: string;
   validUntil?: string;
   credentialStatus?: {
     id: string;
@@ -171,7 +176,10 @@ export interface ICredential {
     statusListIndex: string;
     statusListCredential: string;
   };
-  credentialSubject?: ICredentialSubject;
+  credentialSubject?: ICredentialSubject | ICredentialSubject[];
+  credentialSchema?: unknown;
+  id?: string;
+  [key: string]: unknown;
 }
 
 interface ICredentialSubject {
@@ -207,6 +215,7 @@ export interface OutOfBandCredentialOfferPayload {
   autoAcceptCredential?: string;
   credentialType?: IssueCredentialType;
   isValidateSchema?: boolean;
+  version?: VCVersion;
 }
 
 export interface OutOfBandCredentialOffer {

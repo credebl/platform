@@ -62,10 +62,19 @@ export const prismaCheck =
  * so a reply from the server proves the broker is reachable and the credentials are accepted.
  */
 export const natsCheck = (options: ConnectionOptions): HealthCheck => {
-  let connection: NatsConnection | undefined;
+  let pending: Promise<NatsConnection> | undefined;
   return async () => {
-    if (!connection || connection.isClosed()) {
-      connection = await natsConnect({ ...options, name: 'health-check' });
+    // Overlapping calls (startup retries, readiness requests) share one connect attempt instead of leaking sockets.
+    if (!pending) {
+      pending = natsConnect({ ...options, name: 'health-check' });
+      pending.catch(() => {
+        pending = undefined;
+      });
+    }
+    const connection = await pending;
+    if (connection.isClosed()) {
+      pending = undefined;
+      throw new Error('NATS health connection is closed; reconnecting on the next check');
     }
     await connection.flush();
   };
@@ -95,6 +104,129 @@ export const redisCheck =
         reject(error);
       });
     });
+
+/** Strips trailing slashes without a regular expression (a `/\/+$/` pattern backtracks on long runs of '/'). */
+const trimTrailingSlashes = (value: string): string => {
+  let end = value.length;
+  while (0 < end && '/' === value[end - 1]) {
+    end--;
+  }
+  return value.slice(0, end);
+};
+
+const httpProbe = async (url: string, accept: (status: number) => boolean, label: string): Promise<void> => {
+  const response = await fetch(url, { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+  try {
+    if (!accept(response.status)) {
+      throw new Error(`${label} responded with HTTP ${response.status}`);
+    }
+  } finally {
+    await response.body?.cancel().catch(() => undefined);
+  }
+};
+
+/** Keycloak check: the configured realm answers on its public endpoint (proves the server is up and the realm exists). */
+export const keycloakCheck =
+  (domain = process.env.KEYCLOAK_DOMAIN, realm = process.env.KEYCLOAK_REALM): HealthCheck =>
+  async () => {
+    if (!domain || !realm) {
+      throw new Error('KEYCLOAK_DOMAIN or KEYCLOAK_REALM is not set');
+    }
+    await httpProbe(
+      `${trimTrailingSlashes(domain)}/realms/${realm}`,
+      (status) => 200 === status,
+      `Keycloak realm "${realm}"`
+    );
+  };
+
+/** OpenBao check: /v1/sys/health reports initialized and unsealed (200 active, 429 standby). */
+export const openbaoCheck =
+  (baseUrl = process.env.BAO_URL): HealthCheck =>
+  async () => {
+    if (!baseUrl) {
+      throw new Error('BAO_URL is not set');
+    }
+    await httpProbe(
+      `${trimTrailingSlashes(baseUrl)}/v1/sys/health`,
+      (status) => 200 === status || 429 === status,
+      'OpenBao'
+    );
+  };
+
+const STORAGE_BUCKET_ENV_VARS = ['FILE_SHARING_BUCKET', 'ORG_LOGO_BUCKET_NAME', 'STOREOBJECT_BUCKET'];
+
+/**
+ * RustFS/S3 check: HeadBucket with the service's own credentials. Only defined for FILE_STORAGE_TYPE=rustfs.
+ * `requiredBucketEnvVars` names the buckets the service really uses; the check fails when one of them is unset.
+ * Without it every configured bucket is probed (unset ones are skipped).
+ */
+export const storageCheck = (requiredBucketEnvVars?: string[]): HealthCheck | undefined => {
+  if ('rustfs' !== process.env.FILE_STORAGE_TYPE) {
+    return undefined;
+  }
+  return async () => {
+    const names = requiredBucketEnvVars ?? STORAGE_BUCKET_ENV_VARS;
+    const unset = requiredBucketEnvVars ? names.filter((name) => !process.env[name]) : [];
+    if (0 < unset.length) {
+      throw new Error(`${unset.join(', ')} is not set`);
+    }
+    const buckets = names.map((name) => process.env[name]).filter((bucket): bucket is string => Boolean(bucket));
+    if (0 === buckets.length) {
+      throw new Error('No storage bucket names are set');
+    }
+    const { S3 } = await import('aws-sdk');
+    const client = new S3({
+      endpoint: process.env.RUSTFS_ENDPOINT || 'http://localhost:9000', // same default as RustFsStorageService
+      accessKeyId: process.env.RUSTFS_ACCESS_KEY_ID,
+      secretAccessKey: process.env.RUSTFS_SECRET_ACCESS_KEY,
+      region: process.env.RUSTFS_REGION || process.env.AWS_REGION || 'us-east-1',
+      s3ForcePathStyle: true,
+      httpOptions: { timeout: CHECK_TIMEOUT_MS, connectTimeout: CHECK_TIMEOUT_MS }
+    });
+    await Promise.all(buckets.map((Bucket) => client.headBucket({ Bucket }).promise()));
+  };
+};
+
+const STARTUP_ATTEMPTS = 3;
+const STARTUP_RETRY_DELAY_MS = 2000;
+
+/**
+ * Probes every dependency once at startup (with a couple of retries, because infrastructure may still be
+ * coming up) and logs one line per dependency plus a summary. Failures are logged as errors but never stop
+ * the service. Returns true when every dependency is reachable.
+ */
+export const logDependencyStatus = async (
+  serviceName: string,
+  checks: Record<string, HealthCheck>
+): Promise<boolean> => {
+  const startupLogger = new Logger('Dependencies');
+  const probe = async (name: string, check: HealthCheck, attempt = 1): Promise<boolean> => {
+    const started = Date.now();
+    try {
+      await withTimeout(name, check);
+      startupLogger.log(`${serviceName}: ${name} connected (${Date.now() - started}ms)`);
+      return true;
+    } catch (error) {
+      if (STARTUP_ATTEMPTS === attempt) {
+        startupLogger.error(`${serviceName}: ${name} NOT reachable: ${(error as Error)?.message}`);
+        return false;
+      }
+      await new Promise((resolve) => setTimeout(resolve, STARTUP_RETRY_DELAY_MS));
+      return probe(name, check, attempt + 1);
+    }
+  };
+  const entries = await Promise.all(
+    Object.entries(checks).map(async ([name, check]): Promise<[string, boolean]> => [name, await probe(name, check)])
+  );
+  const summary = entries.map(([name, up]) => `${name}=${up ? 'up' : 'DOWN'}`).join(' ');
+  const allUp = entries.every(([, up]) => up);
+  if (allUp) {
+    startupLogger.log(`${serviceName}: all dependencies reachable (${summary})`);
+  } else {
+    startupLogger.error(`${serviceName}: some dependencies are NOT reachable (${summary})`);
+  }
+  return allUp;
+};
 
 const send = (res: ServerResponse, status: number, body: unknown): void => {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -152,27 +284,57 @@ export const startHealthServer = (options: IHealthServerOptions): Server | undef
   return server;
 };
 
+/** Builds the OpenBao check only when remote secrets are enabled (same switch as the secrets loader). */
+export const openbaoCheckIfEnabled = (): HealthCheck | undefined =>
+  'true' === process.env.ENABLE_BAO?.trim()?.toLowerCase() ? openbaoCheck() : undefined;
+
 /**
- * Wires the standard checks for a microservice: NATS always, the database when the service provides
- * PrismaService, and Redis when `redis` is set. Call after `app.listen()`.
+ * Wires the standard checks for a microservice: NATS always, the database unless `database: false`
+ * (services that do not provide PrismaService), Redis when `redis` is set, Keycloak when `keycloak` is set, RustFS when `storage` is set
+ * (and FILE_STORAGE_TYPE=rustfs) and OpenBao when ENABLE_BAO=true.
+ *
+ * Every dependency is probed once at startup and logged ("<service>: <dependency> connected"), whether or not
+ * HEALTH_PORT is set. The /health/live and /health/ready listener is only started when HEALTH_PORT is set.
+ * Call after `app.listen()`.
  */
 export const startMicroserviceHealth = (
   app: INestMicroservice,
   serviceName: string,
   natsOptions: ConnectionOptions,
-  { redis = false }: { redis?: boolean } = {}
+  {
+    database = true,
+    redis = false,
+    keycloak = false,
+    storage = false
+  }: { database?: boolean; redis?: boolean; keycloak?: boolean; storage?: boolean | string[] } = {}
 ): Server | undefined => {
-  if (!process.env.HEALTH_PORT) {
-    return undefined;
-  }
   const checks: Record<string, HealthCheck> = { nats: natsCheck(natsOptions) };
-  try {
+  if (database) {
+    // Services without PrismaService must pass `database: false`: Nest's proxy exits the process on a failed lookup.
     checks.database = prismaCheck(app.get(PrismaService, { strict: false }));
-  } catch {
-    // service has no database
   }
   if (redis) {
     checks.redis = redisCheck();
+  }
+  if (keycloak) {
+    checks.keycloak = keycloakCheck();
+  }
+  let storageProbe: HealthCheck | undefined;
+  if (storage) {
+    storageProbe = storageCheck(Array.isArray(storage) ? storage : undefined);
+  }
+  if (storageProbe) {
+    checks.rustfs = storageProbe;
+  }
+  const openbaoProbe = openbaoCheckIfEnabled();
+  if (openbaoProbe) {
+    checks.openbao = openbaoProbe;
+  }
+
+  void logDependencyStatus(serviceName, checks);
+
+  if (!process.env.HEALTH_PORT) {
+    return undefined;
   }
   return startHealthServer({ serviceName, checks });
 };

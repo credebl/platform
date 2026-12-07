@@ -36,6 +36,7 @@ jobs:
           - arm64
         service:
           - agent-provisioning
+          - agent-provisioning-ecs
           - agent-service
           - api-gateway
           - cloud-wallet
@@ -80,14 +81,17 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
-          file: Dockerfiles/Dockerfile.${{ matrix.service }}
+          # agent-provisioning-ecs is the same Dockerfile built with aws-cli included
+          file: Dockerfiles/Dockerfile.${{ matrix.service == 'agent-provisioning-ecs' && 'agent-provisioning' || matrix.service }}
           platforms: linux/${{ matrix.arch }}
           # Reproducible layers: with a fixed SOURCE_DATE_EPOCH and rewrite-timestamp, the production
           # node_modules layer (~530 MB) gets the same digest in every service image, so a host that
           # pulls all services downloads it once instead of once per service (verified locally across
           # user, x509 and connection). The epoch is a constant on purpose: a per-release value would
           # also make the layer differ between releases. It only affects file and image timestamps.
-          build-args: SOURCE_DATE_EPOCH=1700000000
+          build-args: |
+            SOURCE_DATE_EPOCH=1700000000
+            ${{ matrix.service == 'agent-provisioning-ecs' && 'INSTALL_AWS_CLI=true' || '' }}
           outputs: type=image,push=true,rewrite-timestamp=true
           tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.service }}:ci-${{ github.run_id }}-${{ matrix.arch }}
           cache-from: type=gha,scope=${{ matrix.service }}-${{ matrix.arch }}
@@ -108,6 +112,7 @@ jobs:
       matrix:
         service:
           - agent-provisioning
+          - agent-provisioning-ecs
           - agent-service
           - api-gateway
           - cloud-wallet

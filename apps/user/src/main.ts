@@ -31,7 +31,7 @@ async function bootstrap(): Promise<void> {
   app.useGlobalFilters(new HttpExceptionFilter());
 
   await app.listen();
-  startMicroserviceHealth(app, CommonConstants.USER_SERVICE, natsOptions);
+  startMicroserviceHealth(app, CommonConstants.USER_SERVICE, natsOptions, { keycloak: true });
   logger.log('User Microservice is listening to NATS ');
   const supportedProviders = ['sendgrid', 'resend', 'smtp'] as const;
   type EmailProvider = (typeof supportedProviders)[number];

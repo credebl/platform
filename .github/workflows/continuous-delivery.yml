@@ -21,8 +21,35 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  # schema-file-server is built from its own repository's default branch. Resolve that
+  # branch to one commit here, so the amd64 and arm64 builds (and therefore the manifest)
+  # always come from the same source even if the branch moves during the run.
+  resolve-schema-file-server:
+    name: Resolve schema-file-server source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Resolve default branch to a commit SHA
+        id: resolve
+        env:
+          REPO: https://github.com/${{ github.repository_owner }}/schema-file-server.git
+        run: |
+          set -euo pipefail
+          sha="$(git ls-remote "${REPO}" HEAD | cut -f1)"
+          if [[ ! "${sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Could not resolve the schema-file-server default branch" >&2
+            exit 1
+          fi
+          echo "Building schema-file-server at ${sha}"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.service }} (${{ matrix.arch }})
+    needs: resolve-schema-file-server
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     # Safety net: a native build takes a few minutes
     timeout-minutes: 30
@@ -72,6 +99,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/schema-file-server
+          ref: ${{ needs.resolve-schema-file-server.outputs.sha }}
           path: schema-file-server
 
       - name: Extract Git Tag

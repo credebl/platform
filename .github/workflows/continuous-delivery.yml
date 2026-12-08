@@ -21,8 +21,38 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  # schema-file-server is built from its own repository's default branch. Resolve that
+  # branch to one commit here, so the amd64 and arm64 builds (and therefore the manifest)
+  # always come from the same source even if the branch moves during the run.
+  resolve-schema-file-server:
+    name: Resolve schema-file-server source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      # A failure here must not block the other services' builds, so the step is allowed
+      # to fail. The schema-file-server build checks the output and fails on its own.
+      - name: Resolve default branch to a commit SHA
+        id: resolve
+        continue-on-error: true
+        env:
+          REPO: https://github.com/${{ github.repository_owner }}/schema-file-server.git
+        run: |
+          set -euo pipefail
+          sha="$(git ls-remote "${REPO}" HEAD | cut -f1)"
+          if [[ ! "${sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Could not resolve the schema-file-server default branch" >&2
+            exit 1
+          fi
+          echo "Building schema-file-server at ${sha}"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.service }} (${{ matrix.arch }})
+    needs: resolve-schema-file-server
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     # Safety net: a native build takes a few minutes
     timeout-minutes: 30
@@ -55,6 +85,7 @@ jobs:
           - oid4vc-issuance
           - oid4vc-verification
           - ecosystem
+          - schema-file-server
 
     permissions:
       contents: read
@@ -63,6 +94,22 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
+
+      # schema-file-server lives in its own repository, so it is checked out next to
+      # the platform sources and built from there.
+      - name: Require a resolved schema-file-server commit
+        if: ${{ matrix.service == 'schema-file-server' && needs.resolve-schema-file-server.outputs.sha == '' }}
+        run: |
+          echo "The schema-file-server source commit could not be resolved" >&2
+          exit 1
+
+      - name: Checkout schema-file-server
+        if: ${{ matrix.service == 'schema-file-server' }}
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/schema-file-server
+          ref: ${{ needs.resolve-schema-file-server.outputs.sha }}
+          path: schema-file-server
 
       - name: Extract Git Tag
         run: echo "TAG=${GITHUB_REF#refs/tags/}" >> "$GITHUB_ENV"
@@ -80,9 +127,9 @@ jobs:
       - name: Build and Push Docker Image ${{ matrix.service }} (${{ matrix.arch }})
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
-          context: .
+          context: ${{ matrix.service == 'schema-file-server' && 'schema-file-server' || '.' }}
           # agent-provisioning-ecs is the same Dockerfile built with aws-cli included
-          file: Dockerfiles/Dockerfile.${{ matrix.service == 'agent-provisioning-ecs' && 'agent-provisioning' || matrix.service }}
+          file: ${{ matrix.service == 'schema-file-server' && 'schema-file-server/Dockerfile' || format('Dockerfiles/Dockerfile.{0}', matrix.service == 'agent-provisioning-ecs' && 'agent-provisioning' || matrix.service) }}
           platforms: linux/${{ matrix.arch }}
           # Reproducible layers: with a fixed SOURCE_DATE_EPOCH and rewrite-timestamp, the production
           # node_modules layer (~530 MB) gets the same digest in every service image, so a host that
@@ -131,6 +178,7 @@ jobs:
           - oid4vc-issuance
           - oid4vc-verification
           - ecosystem
+          - schema-file-server
 
     permissions:
       contents: read

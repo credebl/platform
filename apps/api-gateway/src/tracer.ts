@@ -12,8 +12,10 @@ import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import type { Logger } from '@opentelemetry/api-logs';
 import { NestInstrumentation } from '@opentelemetry/instrumentation-nestjs-core';
 import { NodeSDK } from '@opentelemetry/sdk-node';
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { SemanticResourceAttributes } from '@opentelemetry/semantic-conventions';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 
@@ -52,8 +54,23 @@ if ('true' === process.env.IS_ENABLE_OTEL) {
   otelLogger = logProvider.getLogger(process.env.OTEL_LOGGER_NAME);
   otelLoggerProviderInstance = logProvider;
 
+  // Metrics (request counts and durations from the HTTP instrumentation) are opt-in: they are only exported
+  // when OTEL_METRICS_OTLP_ENDPOINT is set, so existing deployments keep exporting traces and logs only.
+  const metricReader = process.env.OTEL_METRICS_OTLP_ENDPOINT
+    ? new PeriodicExportingMetricReader({
+        exporter: new OTLPMetricExporter({
+          url: process.env.OTEL_METRICS_OTLP_ENDPOINT,
+          headers: {
+            Authorization: `Api-Key ${process.env.OTEL_HEADERS_KEY}`
+          }
+        }),
+        exportIntervalMillis: Number(process.env.OTEL_METRICS_EXPORT_INTERVAL_MS) || 15000
+      })
+    : undefined;
+
   otelSDK = new NodeSDK({
     traceExporter,
+    ...(metricReader ? { metricReaders: [metricReader] } : {}),
     resource,
     instrumentations: [new HttpInstrumentation(), new ExpressInstrumentation(), new NestInstrumentation()]
   });

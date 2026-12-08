@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 
-import { trace } from '@opentelemetry/api';
+import { metrics, trace } from '@opentelemetry/api';
 
 // Guards the NodeSDK bootstrap path in ./tracer. Kept intentionally offline
 // (no OTLP server): the happy-path span export over a live endpoint is covered
@@ -13,13 +13,16 @@ describe('tracer — NodeSDK bootstrap', () => {
   let loggerProviderUnderTest: (typeof import('./tracer'))['otelLoggerProviderInstance'];
   let otlpServer: Server;
   let otlpPort = 0;
+  let receivedUrls: string[] = [];
 
   beforeEach(async () => {
     // A live 200-OK sink guarantees the SDK/LoggerProvider shutdown resolves
     // promptly even when a span/log was produced: the newer otlp exporter
     // retries refused connections, which would otherwise leave timers behind
     // and hang the jest exit (see #1750).
-    otlpServer = createServer((_req, res) => {
+    receivedUrls = [];
+    otlpServer = createServer((req, res) => {
+      receivedUrls.push(req.url ?? '');
       res.statusCode = 200;
       res.end();
     });
@@ -45,6 +48,7 @@ describe('tracer — NodeSDK bootstrap', () => {
     }
     await new Promise<void>((resolve) => otlpServer.close(() => resolve()));
     trace.disable();
+    metrics.disable();
     process.env = { ...pristineEnv };
     jest.resetModules();
   });
@@ -99,6 +103,35 @@ describe('tracer — NodeSDK bootstrap', () => {
       expect(() => tracerModule.otelSDK?.start()).not.toThrow();
       await expect(tracerModule.otelSDK?.shutdown()).resolves.toBeUndefined();
       sdkUnderTest = null;
+    });
+
+    it('does not export metrics when OTEL_METRICS_OTLP_ENDPOINT is not set', async () => {
+      delete process.env.OTEL_METRICS_OTLP_ENDPOINT;
+      const tracerModule = await import('./tracer');
+      sdkUnderTest = tracerModule.otelSDK;
+      loggerProviderUnderTest = tracerModule.otelLoggerProviderInstance;
+      await tracerModule.otelSDK?.start();
+
+      metrics.getMeter('unit-test').createCounter('unit_test_counter').add(1);
+      await tracerModule.otelSDK?.shutdown();
+      sdkUnderTest = null;
+
+      expect(receivedUrls.filter((url) => url.endsWith('/v1/metrics'))).toHaveLength(0);
+    });
+
+    it('exports metrics to OTEL_METRICS_OTLP_ENDPOINT when it is set', async () => {
+      process.env.OTEL_METRICS_OTLP_ENDPOINT = `http://127.0.0.1:${otlpPort}/v1/metrics`;
+      const tracerModule = await import('./tracer');
+      sdkUnderTest = tracerModule.otelSDK;
+      loggerProviderUnderTest = tracerModule.otelLoggerProviderInstance;
+      await tracerModule.otelSDK?.start();
+
+      metrics.getMeter('unit-test').createCounter('unit_test_counter').add(1);
+      // shutdown flushes the periodic reader, so no timer wait is needed
+      await tracerModule.otelSDK?.shutdown();
+      sdkUnderTest = null;
+
+      expect(receivedUrls.filter((url) => url.endsWith('/v1/metrics')).length).toBeGreaterThan(0);
     });
 
     it('returns a working tracer from the global API after start', async () => {

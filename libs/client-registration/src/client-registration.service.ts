@@ -47,7 +47,7 @@ export class ClientRegistrationService {
         throw new NotFoundException(ResponseMessages.user.error.invalidKeycloakId);
       }
     } catch (error) {
-      this.logger.error(`error in keycloakUserRegistration in client-registration: ${JSON.stringify(error)}`);
+      this.logger.error(`error in keycloakUserRegistration in client-registration: ${error?.message}`);
       throw error;
     }
   }
@@ -144,7 +144,7 @@ export class ClientRegistrationService {
       );
       return userInfoResponse.data;
     } catch (error) {
-      this.logger.error(`[getUserInfo]: ${JSON.stringify(error)}`);
+      this.logger.error(`[getUserInfo]: ${error?.message}`);
       throw error;
     }
   }
@@ -163,7 +163,7 @@ export class ClientRegistrationService {
       const mgmtTokenResponse = await this.getToken(payload);
       return mgmtTokenResponse.access_token;
     } catch (error) {
-      this.logger.error(`Error in getManagementToken: ${JSON.stringify(error)}`);
+      this.logger.error(`Error in getManagementToken: ${error?.message}`);
 
       throw error;
     }
@@ -189,7 +189,7 @@ export class ClientRegistrationService {
       const mgmtTokenResponse = await this.getToken(payload);
       return mgmtTokenResponse.access_token;
     } catch (error) {
-      this.logger.error(`Error in getPlatformManagementToken: ${JSON.stringify(error)}`);
+      this.logger.error(`Error in getPlatformManagementToken: ${error?.message}`);
       throw error;
     }
   }
@@ -201,9 +201,8 @@ export class ClientRegistrationService {
     );
     payload.scope = 'email profile';
 
-    this.logger.log(`management Payload: ${JSON.stringify(payload)}`);
+    this.logger.log(`management token requested for client_id: ${payload.client_id}`);
     const mgmtTokenResponse = await this.getToken(payload);
-    this.logger.debug(`ClientRegistrationService management token ${JSON.stringify(mgmtTokenResponse)}`);
     return mgmtTokenResponse;
   }
 
@@ -236,7 +235,7 @@ export class ClientRegistrationService {
     } catch (error) {
       if (404 === error?.response?.statusCode) {
       } else {
-        this.logger.error(`Caught exception while retrieving clientSecret from Auth0: ${JSON.stringify(error)}`);
+        this.logger.error(`Caught exception while retrieving clientSecret from Auth0: ${error?.message}`);
         throw new Error('Unable to retrieve clientSecret from server');
       }
     }
@@ -361,22 +360,16 @@ export class ClientRegistrationService {
   async generateClientSecret(idpId: string, token: string): Promise<string> {
     const realmName = process.env.KEYCLOAK_REALM;
 
-    const createClientSercretResponse = await this.commonService.httpPost(
+    await this.commonService.httpPost(
       await this.keycloakUrlService.GetClientSecretURL(realmName, idpId),
       {},
       this.getAuthHeader(token)
-    );
-
-    this.logger.debug(
-      `ClientRegistrationService create realm client secret ${JSON.stringify(createClientSercretResponse)}`
     );
 
     const getClientSercretResponse = await this.commonService.httpGet(
       await this.keycloakUrlService.GetClientSecretURL(realmName, idpId),
       this.getAuthHeader(token)
     );
-    this.logger.debug(`ClientRegistrationService get client secret ${JSON.stringify(getClientSercretResponse)}`);
-    this.logger.log(`${getClientSercretResponse.value}`);
     const clientSecret = getClientSercretResponse.value;
 
     return clientSecret;
@@ -443,10 +436,6 @@ export class ClientRegistrationService {
       await this.keycloakUrlService.GetClientSecretURL(realmName, id),
       this.getAuthHeader(token)
     );
-    this.logger.debug(
-      `ClientRegistrationService get realm admin client secret ${JSON.stringify(getClientSercretResponse)}`
-    );
-    this.logger.log(`${getClientSercretResponse.value}`);
     const client_secret = getClientSercretResponse.value;
 
     return {
@@ -485,7 +474,7 @@ export class ClientRegistrationService {
       payload,
       this.getAuthHeader(token)
     );
-    this.logger.debug(`ClientRegistrationService register app ${JSON.stringify(registerAppResponse)}`);
+    this.logger.debug(`ClientRegistrationService registered app for client_id: ${registerAppResponse.data.client_id}`);
 
     return {
       clientId: registerAppResponse.data.client_id,
@@ -681,7 +670,7 @@ export class ClientRegistrationService {
 
       return tokenResponse;
     } catch (error) {
-      this.logger.error(`Error in getAccessToken ${JSON.stringify(error)}`);
+      this.logger.error(`Error in getAccessToken ${error?.message}`);
       throw error;
     }
   }
@@ -693,7 +682,7 @@ export class ClientRegistrationService {
     payload.refresh_token = refreshToken;
     payload.client_secret = process.env.KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_SECRET;
 
-    this.logger.log(`access Token for holderPayload: ${JSON.stringify(payload)}`);
+    this.logger.log(`access token requested for holder client_id: ${payload.client_id}`);
 
     if (
       'refresh_token' !== payload.grant_type ||
@@ -718,7 +707,6 @@ export class ClientRegistrationService {
       config
     );
 
-    this.logger.debug(`ClientRegistrationService token ${JSON.stringify(tokenResponse)}`);
     return tokenResponse;
   }
 
@@ -858,7 +846,7 @@ export class ClientRegistrationService {
         `[updateUserEcosystemAccess] Successfully updated ecosystem_access for user ${keycloakUserId}, org ${orgId}, role ${role}`
       );
     } catch (error) {
-      this.logger.error(`[updateUserEcosystemAccess] Error: ${JSON.stringify(error)}`);
+      this.logger.error(`[updateUserEcosystemAccess] Error: ${error?.message}`);
       throw error;
     }
   }
@@ -915,7 +903,7 @@ export class ClientRegistrationService {
         `[updateClientServiceAccountEcosystemAccess] Successfully updated service account for client ${clientIdpId}`
       );
     } catch (error) {
-      this.logger.error(`[updateClientServiceAccountEcosystemAccess] Error: ${JSON.stringify(error)}`);
+      this.logger.error(`[updateClientServiceAccountEcosystemAccess] Error: ${error?.message}`);
       throw error;
     }
   }
@@ -1030,7 +1018,7 @@ export class ClientRegistrationService {
         `[removeUserEcosystemAccess] Successfully removed ecosystem ${ecosystemId} from ${role} for user ${keycloakUserId}, org ${orgId}`
       );
     } catch (error) {
-      this.logger.error(`[removeUserEcosystemAccess] Error: ${JSON.stringify(error)}`);
+      this.logger.error(`[removeUserEcosystemAccess] Error: ${error?.message}`);
       throw error;
     }
   }

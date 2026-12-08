@@ -19,7 +19,7 @@ import {
   Scope
 } from '@nestjs/common';
 import { Oid4vcIssuanceRepository } from './oid4vc-issuance.repository';
-import { StatusListAllocatorService } from '@credebl/status-list';
+import { StatusListAllocatorService, statusListTypeForFormat } from '@credebl/status-list';
 import { CredentialFormat } from '@credebl/enum/enum';
 import { CommonConstants } from '@credebl/common/common.constant';
 import { ResponseMessages } from '@credebl/common/response-messages';
@@ -771,7 +771,12 @@ export class Oid4vcIssuanceService {
           }
           for (const cred of buildOidcCredentialOffer.credentials) {
             if (revocableFormats.includes(cred.format) && !cred.statusListDetails) {
-              const allocation = await this.statusListAllocatorService.allocate(orgId, agentDetailsForAlloc.orgDid);
+              // SD-JWT and W3C credentials need different kinds of list, even in the same offer.
+              const allocation = await this.statusListAllocatorService.allocate(
+                orgId,
+                agentDetailsForAlloc.orgDid,
+                statusListTypeForFormat(cred.format)
+              );
               cred.statusListDetails = {
                 listId: allocation.listId,
                 index: allocation.index,
@@ -915,7 +920,12 @@ export class Oid4vcIssuanceService {
           for (const cred of oidcCredentialD2APayload.credentials) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             if (revocableFormats.includes((cred as any).format) && !cred.statusListDetails) {
-              const allocation = await this.statusListAllocatorService.allocate(orgId, agentDetailsForAlloc.orgDid);
+              const allocation = await this.statusListAllocatorService.allocate(
+                orgId,
+                agentDetailsForAlloc.orgDid,
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                statusListTypeForFormat((cred as any).format)
+              );
               cred.statusListDetails = {
                 listId: allocation.listId,
                 index: allocation.index,

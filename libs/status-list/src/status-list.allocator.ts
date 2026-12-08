@@ -5,6 +5,32 @@ import { issued_oid4vc_credentials } from '@prisma/client';
 import { CommonConstants } from '@credebl/common/common.constant';
 import { randomInt, randomUUID } from 'crypto';
 
+/**
+ * The kind of status list an index lives in. An SD-JWT VC points at an IETF Token Status List
+ * (`statuslist+jwt`); a W3C VC (`ldp_vc`, `jwt_vc_json-ld`) points at a BitstringStatusListCredential.
+ * The agent creates the list on first use in the shape its credential needs and refuses a list of the
+ * other kind, so the two must never share a list.
+ */
+export enum StatusListType {
+  TokenStatusList = 'token_status_list',
+  BitstringStatusList = 'bitstring_status_list'
+}
+
+/** The status list kind a credential format needs; undefined for a format with no status list (mso_mdoc). */
+export function statusListTypeForFormat(format: string): StatusListType | undefined {
+  switch (format) {
+    case 'dc+sd-jwt':
+    case 'vc+sd-jwt':
+      return StatusListType.TokenStatusList;
+    case 'ldp_vc':
+    case 'jwt_vc_json-ld':
+    case 'jwt_vc_json':
+      return StatusListType.BitstringStatusList;
+    default:
+      return undefined;
+  }
+}
+
 export class RandomBitmapIndexAllocator {
   private bitmap: Uint8Array;
   private capacity: number;
@@ -107,15 +133,28 @@ export class StatusListAllocatorService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async allocate(orgId: string, issuerDid: string, listSize?: number): Promise<{ listId: string; index: number }> {
+  /**
+   * Reserves a random free index in the org's active list of `listType` for `issuerDid`, opening a new
+   * list when there is none or it is full. Lists made before the kind was recorded (listType null) are
+   * never picked: their kind is unknown, and reusing one for the other kind breaks issuance.
+   */
+  async allocate(
+    orgId: string,
+    issuerDid: string,
+    listType: StatusListType,
+    listSize?: number
+  ): Promise<{ listId: string; index: number }> {
     if (!orgId || !issuerDid) {
       throw new Error('orgId and issuerDid are required for status list allocation');
     }
+    if (!Object.values(StatusListType).includes(listType)) {
+      throw new Error(`Unknown status list type: ${listType}`);
+    }
     const defaultListSize = CommonConstants.DEFAULT_STATUS_LIST_SIZE;
     return this.prisma.$transaction(async (tx) => {
-      // Find active list or create one
+      // Find active list of this kind or create one
       let activeList = await tx.status_list_allocation.findFirst({
-        where: { orgId, issuerDid, isActive: true }
+        where: { orgId, issuerDid, listType, isActive: true }
       });
 
       if (!activeList || activeList.allocatedCount >= activeList.listSize) {
@@ -131,6 +170,7 @@ export class StatusListAllocatorService {
           data: {
             orgId,
             issuerDid,
+            listType,
             listId: randomUUID(),
             listSize: listSize || defaultListSize,
             allocatedCount: 0,
@@ -154,6 +194,7 @@ export class StatusListAllocatorService {
           }
         });
 
+        this.logger.debug(`Allocated index ${index} in ${listType} list ${activeList.listId} for org ${orgId}`);
         return { listId: activeList.listId, index };
       } catch (error) {
         if ('No indexes left' === error.message) {

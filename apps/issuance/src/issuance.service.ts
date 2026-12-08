@@ -95,7 +95,7 @@ import { NATSClient } from '@credebl/common/NATSClient';
 import { extractAttributeNames, unflattenCsvRow } from '../libs/helpers/attributes.extractor';
 import { redisStore } from 'cache-manager-ioredis-yet';
 import { EmailService } from '@credebl/common/email.service';
-import { StatusListAllocatorService } from '@credebl/status-list';
+import { StatusListAllocatorService, StatusListType } from '@credebl/status-list';
 
 @Injectable()
 export class IssuanceService {
@@ -1646,7 +1646,12 @@ export class IssuanceService {
       throw new BadRequestException(ResponseMessages.issuance.error.agentEndPointNotFound);
     }
 
-    const { listId, index } = await this.statusListAllocatorService.allocate(orgId, issuerDid);
+    // A W3C JSON-LD credential: its entry is a BitstringStatusListEntry.
+    const { listId, index } = await this.statusListAllocatorService.allocate(
+      orgId,
+      issuerDid,
+      StatusListType.BitstringStatusList
+    );
     const statusListUri = `${statusListHost.replace(/\/$/, '')}/status-lists/${listId}`;
     const credentialVersion = this.resolveCredentialVersion(credential, requestedVersion);
 

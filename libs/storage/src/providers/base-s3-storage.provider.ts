@@ -1,10 +1,14 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 
 import { Buffer } from 'node:buffer';
-import { IStorageService } from '../storage.interface';
+import { IStorageService, IStoredFile, IStoredObject } from '../storage.interface';
 import { RpcException } from '@nestjs/microservices';
-import { S3 } from 'aws-sdk';
-import { promisify } from 'node:util';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client
+} from '@aws-sdk/client-s3';
 
 function extToMimeType(ext: string): string {
   const mime: Record<string, string> = {
@@ -29,11 +33,22 @@ function extToMimeType(ext: string): string {
 }
 
 export abstract class BaseS3StorageService implements IStorageService {
-  protected abstract getS3Client(): Promise<S3>;
-  protected abstract getPublicS3Client(): Promise<S3>;
-  protected abstract getStoreObjectS3Client(): Promise<S3>;
+  protected abstract getS3Client(): Promise<S3Client>;
+  protected abstract getPublicS3Client(): Promise<S3Client>;
+  protected abstract getStoreObjectS3Client(): Promise<S3Client>;
 
   abstract getPublicUrl(bucketName: string, fileKey: string): string;
+
+  abstract getObjectUrl(bucketName: string, objectKey: string): string;
+
+  /**
+   * Percent-encodes each path segment of an object key so the URL resolves to exactly that key.
+   * Keys can contain characters that are already encoded (for example "%20" from an encoded filename),
+   * and those must be encoded again, because the server decodes the URL once.
+   */
+  protected encodeKeyForUrl(key: string): string {
+    return key.split('/').map(encodeURIComponent).join('/');
+  }
 
   async uploadFileToS3Bucket(
     fileBuffer: Buffer,
@@ -43,18 +58,19 @@ export abstract class BaseS3StorageService implements IStorageService {
     encoding: string,
     pathAWS: string = ''
   ): Promise<string> {
-    const s4 = await this.getPublicS3Client();
+    const publicClient = await this.getPublicS3Client();
     const timestamp = Date.now();
-    const putObjectAsync = promisify(s4.putObject).bind(s4);
     const fileKey = `${pathAWS}/${encodeURIComponent(filename)}-${timestamp}.${ext}`;
     try {
-      await putObjectAsync({
-        Bucket: `${bucketName}`,
-        Key: `${pathAWS}/${encodeURIComponent(filename)}-${timestamp}.${ext}`,
-        Body: fileBuffer,
-        ContentEncoding: encoding,
-        ContentType: extToMimeType(ext)
-      });
+      await publicClient.send(
+        new PutObjectCommand({
+          Bucket: `${bucketName}`,
+          Key: fileKey,
+          Body: fileBuffer,
+          ContentEncoding: encoding,
+          ContentType: extToMimeType(ext)
+        })
+      );
       return this.getPublicUrl(bucketName, fileKey);
     } catch (error) {
       throw new HttpException(error, HttpStatus.SERVICE_UNAVAILABLE);
@@ -72,26 +88,28 @@ export abstract class BaseS3StorageService implements IStorageService {
       data = JSON.stringify(body);
     }
 
-    const params: AWS.S3.PutObjectRequest = {
-      Bucket: process.env.FILE_SHARING_BUCKET,
-      Key: key,
-      Body: data
-    };
     try {
-      await s3.upload(params).promise();
+      await s3.send(
+        new PutObjectCommand({
+          Bucket: process.env.FILE_SHARING_BUCKET,
+          Key: key,
+          Body: data
+        })
+      );
     } catch (error) {
       throw new RpcException(error.response ? error.response : error);
     }
   }
 
-  async getFile(key: string): Promise<AWS.S3.GetObjectOutput> {
+  async getFile(key: string): Promise<IStoredFile> {
     const s3 = await this.getS3Client();
-    const params: AWS.S3.GetObjectRequest = {
-      Bucket: process.env.FILE_SHARING_BUCKET,
-      Key: key
-    };
     try {
-      return s3.getObject(params).promise();
+      return await s3.send(
+        new GetObjectCommand({
+          Bucket: process.env.FILE_SHARING_BUCKET,
+          Key: key
+        })
+      );
     } catch (error) {
       throw new RpcException(error.response ? error.response : error);
     }
@@ -99,31 +117,34 @@ export abstract class BaseS3StorageService implements IStorageService {
 
   async deleteFile(key: string): Promise<void> {
     const s3 = await this.getS3Client();
-    const params: AWS.S3.DeleteObjectRequest = {
-      Bucket: process.env.FILE_SHARING_BUCKET,
-      Key: key
-    };
     try {
-      await s3.deleteObject(params).promise();
+      await s3.send(
+        new DeleteObjectCommand({
+          Bucket: process.env.FILE_SHARING_BUCKET,
+          Key: key
+        })
+      );
     } catch (error) {
       throw new RpcException(error.response ? error.response : error);
     }
   }
 
-  async storeObject(persistent: boolean, key: string, body: unknown): Promise<S3.ManagedUpload.SendData> {
+  async storeObject(persistent: boolean, key: string, body: unknown): Promise<IStoredObject> {
     const s3StoreObject = await this.getStoreObjectS3Client();
     const objKey: string = persistent.valueOf() ? `persist/${key}` : `default/${key}`;
-    const buf = Buffer.from(JSON.stringify(body));
-    const params: AWS.S3.PutObjectRequest = {
-      Bucket: process.env.STOREOBJECT_BUCKET,
-      Body: buf,
-      Key: objKey,
-      ContentEncoding: 'base64',
-      ContentType: 'application/json'
-    };
+    const bucket = process.env.STOREOBJECT_BUCKET;
 
     try {
-      return await s3StoreObject.upload(params).promise();
+      await s3StoreObject.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Body: Buffer.from(JSON.stringify(body)),
+          Key: objKey,
+          ContentEncoding: 'base64',
+          ContentType: 'application/json'
+        })
+      );
+      return { Key: objKey, Bucket: bucket, Location: this.getObjectUrl(bucket, objKey) };
     } catch (error) {
       throw new RpcException(error.response ? error.response : error);
     }

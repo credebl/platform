@@ -1,4 +1,16 @@
-import { S3 } from 'aws-sdk';
+export interface IStoredFileBody {
+  transformToString(encoding?: string): Promise<string>;
+}
+
+export interface IStoredFile {
+  Body?: IStoredFileBody;
+}
+
+export interface IStoredObject {
+  Key: string;
+  Location: string;
+  Bucket?: string;
+}
 
 export interface IStorageService {
   uploadFileToS3Bucket(
@@ -12,9 +24,9 @@ export interface IStorageService {
 
   uploadCsvFile(key: string, body: unknown): Promise<void>;
 
-  getFile(key: string): Promise<S3.GetObjectOutput>;
+  getFile(key: string): Promise<IStoredFile>;
 
   deleteFile(key: string): Promise<void>;
 
-  storeObject(persistent: boolean, key: string, body: unknown): Promise<S3.ManagedUpload.SendData>;
+  storeObject(persistent: boolean, key: string, body: unknown): Promise<IStoredObject>;
 }

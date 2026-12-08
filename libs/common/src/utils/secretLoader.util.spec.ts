@@ -55,7 +55,8 @@ describe('fetchSecrets', () => {
     CommonConstants.RESEND_API_KEY as string,
     CommonConstants.SMTP_CONFIG as string,
     CommonConstants.SENDGRID_API_KEY as string,
-    CommonConstants.AWS_KEY as string
+    CommonConstants.AWS_KEY as string,
+    CommonConstants.RUSTFS_KEY as string
   ])('fetches secrets for %s via the active provider through the secretKey option', async (secretKey: string) => {
     process.env.ENABLE_BAO = 'true';
     process.env.SECRETS_PROVIDER = 'openbao';

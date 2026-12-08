@@ -1,5 +1,21 @@
 # api-gateway
 
+## 2.4.0
+
+### Minor Changes
+
+- [#1933](https://github.com/credebl/platform/pull/1933) [`d0202a1`](https://github.com/credebl/platform/commit/d0202a185c8df0f7882939a3001186557ace3a0e) Thanks [@ajile-in](https://github.com/ajile-in)! - Add `OTEL_METRICS_OTLP_ENDPOINT` to choose where the API gateway sends OpenTelemetry metrics. With `IS_ENABLE_OTEL=true`, the gateway exports HTTP request counts and durations, including error responses, over OTLP to that endpoint; the export interval is `OTEL_METRICS_EXPORT_INTERVAL_MS` (default 15000). Without the new variable nothing changes: the SDK keeps its default metrics exporter and traces and logs are exported as before.
+
+### Patch Changes
+
+- [#1923](https://github.com/credebl/platform/pull/1923) [`2807a0b`](https://github.com/credebl/platform/commit/2807a0bdd39d4c18e4cf8e4b74e488ab6e1667fc) Thanks [@ajile-in](https://github.com/ajile-in)! - Fix organizations getting stuck after a failed shared wallet creation. When the platform admin agent key is missing or cannot be decrypted, the incomplete wallet record is now removed, so DID creation no longer returns `404 API key is not found` and a retry no longer returns `409`. An old incomplete record (no agent type or tenant, older than 15 minutes) is also cleared on retry. The error now says the platform admin agent key is missing or cannot be decrypted instead of a generic `Invalid Credentials`.
+
+- [#1925](https://github.com/credebl/platform/pull/1925) [`65ec915`](https://github.com/credebl/platform/commit/65ec915af316a3a84f9bc866492e13504e3287e8) Thanks [@ajile-in](https://github.com/ajile-in)! - Resolve the AWS Inspector findings for the platform container images: refresh the Node base image, remove npm/npx/corepack from the runtime images, drop the unused `fs` stub package and bump vulnerable transitive dependencies (ws, engine.io, websocket-driver, fast-uri, fast-xml-parser, follow-redirects, cross-spawn, glob, minimatch, brace-expansion). Every service and the API gateway now logs a line per dependency (NATS, database, Redis, Keycloak, RustFS, OpenBao) at startup, and `openbao-init.sh` retries the unseal step.
+
+  The default `agent-provisioning` image no longer includes aws-cli (and its Python packages). ECS/Fargate deployments must use the new `agent-provisioning-ecs` image, which is the same build with aws-cli included.
+
+- [#1931](https://github.com/credebl/platform/pull/1931) [`1d86676`](https://github.com/credebl/platform/commit/1d866761266ace9f613409a15ebceecc9d73f1dc) Thanks [@ankita-p17](https://github.com/ankita-p17)! - Revocable offers now allocate status-list indexes per kind of list: SD-JWT VCs get an IETF Token Status List and W3C VCs (`ldp_vc`, `jwt_vc_json`, `jwt_vc_json-ld`) a Bitstring Status List, even within one offer. Before, a W3C credential could be handed the org's SD-JWT token list, and the agent refused it with a 500. The migration adds a `listType` column to `status_list_allocation`; existing lists keep a null type, are still revocable, and are not reused for new credentials.
+
 ## 2.3.2
 
 ### Patch Changes

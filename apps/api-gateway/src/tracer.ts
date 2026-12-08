@@ -54,8 +54,9 @@ if ('true' === process.env.IS_ENABLE_OTEL) {
   otelLogger = logProvider.getLogger(process.env.OTEL_LOGGER_NAME);
   otelLoggerProviderInstance = logProvider;
 
-  // Metrics (request counts and durations from the HTTP instrumentation) are opt-in: they are only exported
-  // when OTEL_METRICS_OTLP_ENDPOINT is set, so existing deployments keep exporting traces and logs only.
+  // OTEL_METRICS_OTLP_ENDPOINT is an explicit destination for metrics (request counts and durations from the HTTP
+  // instrumentation), not an on/off switch. When it is unset the SDK keeps its own default (an OTLP exporter,
+  // normally localhost:4318), exactly as before this variable existed.
   const metricReader = process.env.OTEL_METRICS_OTLP_ENDPOINT
     ? new PeriodicExportingMetricReader({
         exporter: new OTLPMetricExporter({

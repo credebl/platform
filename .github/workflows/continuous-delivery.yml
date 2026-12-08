@@ -20,6 +20,10 @@ on:
 env:
   REGISTRY: ghcr.io
 
+# schema-file-server is published as `platform-schema-file-server`. The package
+# `ghcr.io/<owner>/schema-file-server` is not linked to this repository, so the workflow
+# token cannot write to it; a new package created by this workflow is linked automatically.
+
 jobs:
   # schema-file-server is built from its own repository's default branch. Resolve that
   # branch to one commit here, so the amd64 and arm64 builds (and therefore the manifest)
@@ -140,7 +144,7 @@ jobs:
             SOURCE_DATE_EPOCH=1700000000
             ${{ matrix.service == 'agent-provisioning-ecs' && 'INSTALL_AWS_CLI=true' || '' }}
           outputs: type=image,push=true,rewrite-timestamp=true
-          tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.service }}:ci-${{ github.run_id }}-${{ matrix.arch }}
+          tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.service == 'schema-file-server' && 'platform-schema-file-server' || matrix.service }}:ci-${{ github.run_id }}-${{ matrix.arch }}
           cache-from: type=gha,scope=${{ matrix.service }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}-${{ matrix.arch }}
 
@@ -202,7 +206,7 @@ jobs:
       # or v2.2.1-alpha.4) must not move the `latest` image tag.
       - name: Create and push multi-arch manifest
         env:
-          IMAGE: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.service }}
+          IMAGE: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.service == 'schema-file-server' && 'platform-schema-file-server' || matrix.service }}
         run: |
           set -euo pipefail
           tags=(--tag "${IMAGE}:${TAG}")

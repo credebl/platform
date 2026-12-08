@@ -33,8 +33,11 @@ jobs:
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
     steps:
+      # A failure here must not block the other services' builds, so the step is allowed
+      # to fail. The schema-file-server build checks the output and fails on its own.
       - name: Resolve default branch to a commit SHA
         id: resolve
+        continue-on-error: true
         env:
           REPO: https://github.com/${{ github.repository_owner }}/schema-file-server.git
         run: |
@@ -94,6 +97,12 @@ jobs:
 
       # schema-file-server lives in its own repository, so it is checked out next to
       # the platform sources and built from there.
+      - name: Require a resolved schema-file-server commit
+        if: ${{ matrix.service == 'schema-file-server' && needs.resolve-schema-file-server.outputs.sha == '' }}
+        run: |
+          echo "The schema-file-server source commit could not be resolved" >&2
+          exit 1
+
       - name: Checkout schema-file-server
         if: ${{ matrix.service == 'schema-file-server' }}
         uses: actions/checkout@v7

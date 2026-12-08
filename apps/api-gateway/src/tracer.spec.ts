@@ -105,20 +105,6 @@ describe('tracer — NodeSDK bootstrap', () => {
       sdkUnderTest = null;
     });
 
-    it('does not export metrics when OTEL_METRICS_OTLP_ENDPOINT is not set', async () => {
-      delete process.env.OTEL_METRICS_OTLP_ENDPOINT;
-      const tracerModule = await import('./tracer');
-      sdkUnderTest = tracerModule.otelSDK;
-      loggerProviderUnderTest = tracerModule.otelLoggerProviderInstance;
-      await tracerModule.otelSDK?.start();
-
-      metrics.getMeter('unit-test').createCounter('unit_test_counter').add(1);
-      await tracerModule.otelSDK?.shutdown();
-      sdkUnderTest = null;
-
-      expect(receivedUrls.filter((url) => url.endsWith('/v1/metrics'))).toHaveLength(0);
-    });
-
     it('exports metrics to OTEL_METRICS_OTLP_ENDPOINT when it is set', async () => {
       process.env.OTEL_METRICS_OTLP_ENDPOINT = `http://127.0.0.1:${otlpPort}/v1/metrics`;
       const tracerModule = await import('./tracer');

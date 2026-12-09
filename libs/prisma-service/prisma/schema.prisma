@@ -258,7 +258,7 @@ model org_dids {
   lastChangedBy       String     @db.Uuid
   orgId               String     @db.Uuid
   isPrimaryDid        Boolean
-  did                 String     @db.VarChar(500)
+  did                 String     @db.VarChar
   didDocument         Json
   orgAgentId          String     @db.Uuid
   isArchived          Boolean    @default(false)

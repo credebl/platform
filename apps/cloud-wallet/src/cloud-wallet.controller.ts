@@ -29,6 +29,8 @@ import {
   IRequestCredential,
   IResolveProofRequest,
   IAcceptOid4vpProofRequest,
+  IGetOid4vpPresentations,
+  IOid4vpPresentationRecord,
   IDecodeMdoc,
   IDecodeSdJwt,
   IDeleteHolderCredential
@@ -176,5 +178,10 @@ export class CloudWalletController {
   @MessagePattern({ cmd: 'oid4vc-holder-accept-proof-request' })
   async acceptProofRequestOid4vc(acceptProofRequestDetails: IAcceptOid4vpProofRequest): Promise<Response> {
     return this.cloudWalletService.acceptProofRequestOid4vc(acceptProofRequestDetails);
+  }
+
+  @MessagePattern({ cmd: 'oid4vc-holder-get-presentations' })
+  async getOid4vpPresentations(presentationsPayload: IGetOid4vpPresentations): Promise<IOid4vpPresentationRecord[]> {
+    return this.cloudWalletService.getOid4vpPresentations(presentationsPayload);
   }
 }

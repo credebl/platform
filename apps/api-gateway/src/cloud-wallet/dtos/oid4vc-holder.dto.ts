@@ -4,6 +4,11 @@ import {
   Oid4vcCredentialType
 } from '@credebl/common/interfaces/cloud-wallet.interface';
 import { IsNotSQLInjection, trim } from '@credebl/common/cast.helper';
+import {
+  isMlDsaAlgorithm,
+  isPqcPreviewEnabled,
+  PQC_PREVIEW_DISABLED_MESSAGE
+} from '@credebl/common/utils/pqc-preview.util';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -64,9 +69,27 @@ export class AuthorizationRequestDto {
 const DID_URL_PATTERN = /^did:[a-z0-9]+:\S+$/i;
 
 /**
+ * Longest DID URL accepted for holder binding. An ML-DSA did:key carries the whole public key, and its DID URL
+ * repeats it as the fragment: about 7,000 characters for ML-DSA-87.
+ */
+export const MAX_HOLDER_DID_URL_LENGTH = 8192;
+
+/**
  * Mirror of the agent-controller `binding` object. It is validated at the platform boundary and forwarded
  * unchanged; the platform never derives binding options from its primary DID suggestion.
  */
+/** ML-DSA (post-quantum) holder keys are a preview: refused unless PQC_PREVIEW_ENABLED is on. */
+@ValidatorConstraint({ name: 'pqcPreviewSignatureAlgorithm', async: false })
+export class PqcPreviewSignatureAlgorithmConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return !isMlDsaAlgorithm(value) || isPqcPreviewEnabled();
+  }
+
+  defaultMessage(): string {
+    return PQC_PREVIEW_DISABLED_MESSAGE;
+  }
+}
+
 export class CredentialBindingOptionsDto {
   @ApiProperty({
     enum: ['new-key', 'existing-did'],
@@ -83,7 +106,9 @@ export class CredentialBindingOptionsDto {
   @IsOptional()
   @IsString({ message: 'binding.holderDidUrl must be a string' })
   @Matches(DID_URL_PATTERN, { message: 'binding.holderDidUrl must be a DID or DID URL' })
-  @MaxLength(2048, { message: 'binding.holderDidUrl must be at most 2048 characters' })
+  @MaxLength(MAX_HOLDER_DID_URL_LENGTH, {
+    message: `binding.holderDidUrl must be at most ${MAX_HOLDER_DID_URL_LENGTH} characters`
+  })
   holderDidUrl?: string;
 
   @ApiPropertyOptional({
@@ -106,11 +131,13 @@ export class CredentialBindingOptionsDto {
 
   @ApiPropertyOptional({
     example: 'EdDSA',
-    description: 'Only valid for new-key; checked against issuer metadata and KMS by agent-controller'
+    description:
+      'Only valid for new-key; checked against issuer metadata and KMS by agent-controller. ML-DSA-44, ML-DSA-65 and ML-DSA-87 (post-quantum, preview) need PQC_PREVIEW_ENABLED=true and are never chosen unless asked for here.'
   })
   @IsOptional()
   @IsString({ message: 'binding.signatureAlgorithm must be a string' })
   @MaxLength(64, { message: 'binding.signatureAlgorithm must be at most 64 characters' })
+  @Validate(PqcPreviewSignatureAlgorithmConstraint)
   signatureAlgorithm?: string;
 }
 
@@ -119,7 +146,7 @@ export class CredentialBindingOptionsDto {
 export class CredentialBindingConsistencyConstraint implements ValidatorConstraintInterface {
   validate(_value: unknown, args: ValidationArguments): boolean {
     const request = args.object as RequestCredentialDto;
-    const {binding} = request;
+    const { binding } = request;
 
     if (!binding || !['new-key', 'existing-did'].includes(binding.mode)) {
       return true;
@@ -137,7 +164,7 @@ export class CredentialBindingConsistencyConstraint implements ValidatorConstrai
 
   defaultMessage(args: ValidationArguments): string {
     const request = args.object as RequestCredentialDto;
-    const {binding} = request;
+    const { binding } = request;
 
     if ('existing-did' === binding?.mode) {
       if (!binding.holderDidUrl) {
@@ -201,7 +228,9 @@ export class RequestCredentialDto {
   @IsString({ message: 'holderDidUrl must be a string' })
   @Transform(({ value }) => trim(value))
   @Matches(/^did:[a-z0-9]+:\S+$/i, { message: 'holderDidUrl must be a DID or DID URL' })
-  @MaxLength(2048, { message: 'holderDidUrl must be at most 2048 characters' })
+  @MaxLength(MAX_HOLDER_DID_URL_LENGTH, {
+    message: `holderDidUrl must be at most ${MAX_HOLDER_DID_URL_LENGTH} characters`
+  })
   holderDidUrl?: string;
 
   @ApiPropertyOptional({

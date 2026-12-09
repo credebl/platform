@@ -3,12 +3,16 @@ import { IDidCreate } from './interfaces/did.interface';
 import { BadRequestException } from '@nestjs/common';
 import { ResponseMessages } from './response-messages';
 import { IProofRequestAttribute } from './interfaces/verification.interface';
+import { isMlDsaKeyType, isPqcPreviewEnabled, PQC_PREVIEW_DISABLED_MESSAGE } from './utils/pqc-preview.util';
 
 export class Validator {
   static validateDid(createDid: IDidCreate): void {
     const errors = [];
     // The key material determines the DID when an existing key is imported, so `keyType` and `seed` are not required.
     const hasImportedKey = Boolean(createDid.privateKey || createDid.privateKeyJwk || createDid.encryptedKey);
+    // ML-DSA (post-quantum) keys are a preview, and only for did:key and did:web.
+    const isMlDsa = isMlDsaKeyType(createDid.keyType);
+    const isKeyOrWeb = createDid.method === DidMethod.WEB || createDid.method === DidMethod.KEY;
 
     switch (true) {
       case DidMethod.WEB === createDid.method && !createDid.domain:
@@ -17,12 +21,19 @@ export class Validator {
       case (createDid.method === DidMethod.INDY || createDid.method === DidMethod.POLYGON) && !createDid.network:
         errors.push(ResponseMessages.agent.error.requiredNetwork);
         break;
+      case isMlDsa && !isKeyOrWeb:
+        errors.push(ResponseMessages.agent.error.keyTypeMlDsaMethod);
+        break;
+      case isMlDsa && !isPqcPreviewEnabled():
+        errors.push(PQC_PREVIEW_DISABLED_MESSAGE);
+        break;
       case (createDid.method === DidMethod.INDY || createDid.method === DidMethod.POLYGON) &&
         'ed25519' !== createDid.keyType:
         errors.push(ResponseMessages.agent.error.keyType);
         break;
-      case (createDid.method === DidMethod.WEB || createDid.method === DidMethod.KEY) &&
+      case isKeyOrWeb &&
         !hasImportedKey &&
+        !isMlDsa &&
         !('ed25519' === createDid.keyType || 'bls12381g2' === createDid.keyType):
         errors.push(ResponseMessages.agent.error.keyTypeWeb);
         break;

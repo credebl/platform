@@ -182,6 +182,36 @@ export class Oid4vcIssuanceRepository {
     }
   }
 
+  /**
+   * DID document of an organization DID, used to tell whether the DID signs with ML-DSA. Null when the DID is not
+   * recorded for the organization.
+   */
+  async getOrgDidDocument(orgId: string, did: string): Promise<Prisma.JsonValue | null> {
+    if (!orgId || !did) {
+      return null;
+    }
+    const record = await this.prisma.org_dids.findFirst({
+      where: { orgId, did },
+      select: { didDocument: true }
+    });
+    return record?.didDocument ?? null;
+  }
+
+  /** The organization DID of the agent an OID4VC issuer belongs to, with its document. */
+  async getIssuerOrgDid(orgAgentId: string): Promise<{ did: string; didDocument: Prisma.JsonValue | null } | null> {
+    if (!orgAgentId) {
+      return null;
+    }
+    const agent = await this.prisma.org_agents.findUnique({
+      where: { id: orgAgentId },
+      select: { orgDid: true, orgId: true }
+    });
+    if (!agent?.orgDid) {
+      return null;
+    }
+    return { did: agent.orgDid, didDocument: await this.getOrgDidDocument(agent.orgId, agent.orgDid) };
+  }
+
   async getOidcIssuerDetailsById(issuerId: string): Promise<oidc_issuer> {
     try {
       return await this.prisma.oidc_issuer.findFirstOrThrow({

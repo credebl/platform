@@ -1,5 +1,5 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
-import { RequestCredentialDto } from './oid4vc-holder.dto';
+import { MAX_HOLDER_DID_URL_LENGTH, RequestCredentialDto } from './oid4vc-holder.dto';
 
 describe('RequestCredentialDto binding validation (design spec 5.1 / 5.2)', () => {
   // Same pipe options as the api-gateway global pipe in main.ts
@@ -124,5 +124,70 @@ describe('RequestCredentialDto binding validation (design spec 5.1 / 5.2)', () =
     });
 
     expect(forwarded.binding).toEqual({ mode: 'new-key', signatureAlgorithm: 'ES256' });
+  });
+
+  describe('ML-DSA (post-quantum) signatureAlgorithm preview', () => {
+    const original = process.env.PQC_PREVIEW_ENABLED;
+    afterEach(() => {
+      if (undefined === original) {
+        delete process.env.PQC_PREVIEW_ENABLED;
+      } else {
+        process.env.PQC_PREVIEW_ENABLED = original;
+      }
+    });
+
+    it('refuses an ML-DSA holder key while the preview is off', async () => {
+      delete process.env.PQC_PREVIEW_ENABLED;
+      const messages = await errorMessages({
+        ...base,
+        binding: { mode: 'new-key', didMethod: 'did:jwk', signatureAlgorithm: 'ML-DSA-44' }
+      });
+
+      expect(messages.join(' ')).toContain('PQC_PREVIEW_ENABLED=true');
+    });
+
+    it('forwards an explicit ML-DSA holder key unchanged when the preview is on', async () => {
+      process.env.PQC_PREVIEW_ENABLED = 'true';
+      const binding = { mode: 'new-key', didMethod: 'did:jwk', signatureAlgorithm: 'ML-DSA-44' };
+      const forwarded = await transform({ ...base, binding });
+
+      expect(forwarded.binding).toEqual(binding);
+    });
+
+    it('leaves classical algorithms alone while the preview is off', async () => {
+      delete process.env.PQC_PREVIEW_ENABLED;
+      const binding = { mode: 'new-key', didMethod: 'did:jwk', signatureAlgorithm: 'ES256' };
+
+      await expect(transform({ ...base, binding })).resolves.toBeDefined();
+    });
+
+    // An ML-DSA-87 did:key is about 3,470 characters and its DID URL repeats the key as the fragment.
+    const mlDsa87DidUrl = (): string => {
+      const multibase = `u${'A'.repeat(3460)}`;
+      return `did:key:${multibase}#${multibase}`;
+    };
+
+    it('accepts an ML-DSA-87 did:key DID URL for existing-did binding', async () => {
+      const didUrl = mlDsa87DidUrl();
+      const binding = { mode: 'existing-did', holderDidUrl: didUrl, policy: 'require' };
+      const forwarded = await transform({ ...base, binding });
+
+      expect(didUrl.length).toBeGreaterThan(6900);
+      expect((forwarded.binding as { holderDidUrl: string }).holderDidUrl).toBe(didUrl);
+    });
+
+    it('accepts an ML-DSA-87 did:key DID URL as a flat holderDidUrl', async () => {
+      const didUrl = mlDsa87DidUrl();
+      const forwarded = await transform({ ...base, holderDidUrl: didUrl });
+
+      expect(forwarded.holderDidUrl).toBe(didUrl);
+    });
+
+    it('still refuses a DID URL longer than the limit', async () => {
+      const didUrl = `did:key:u${'A'.repeat(MAX_HOLDER_DID_URL_LENGTH)}`;
+      const messages = await errorMessages({ ...base, binding: { mode: 'existing-did', holderDidUrl: didUrl } });
+
+      expect(messages.join(' ')).toContain(`at most ${MAX_HOLDER_DID_URL_LENGTH} characters`);
+    });
   });
 });

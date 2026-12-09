@@ -1,8 +1,9 @@
 /* eslint-disable camelcase */
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '@credebl/prisma-service';
 import { issued_oid4vc_credentials } from '@prisma/client';
 import { CommonConstants } from '@credebl/common/common.constant';
+import { mlDsaAlgorithmForIssuer } from '@credebl/common/utils/pqc-preview.util';
 import { randomInt, randomUUID } from 'crypto';
 
 /**
@@ -134,6 +135,23 @@ export class StatusListAllocatorService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
+   * A W3C Bitstring Status List credential is signed with the JSON-LD suites, which are Ed25519 only, so an issuer whose
+   * DID has an ML-DSA (post-quantum) key cannot publish one. Such issuers revoke through a Token Status List (SD-JWT VC).
+   */
+  private async assertBitstringSupportedForIssuer(orgId: string, issuerDid: string): Promise<void> {
+    const record = await this.prisma.org_dids.findFirst({
+      where: { orgId, did: issuerDid },
+      select: { didDocument: true }
+    });
+    const algorithm = mlDsaAlgorithmForIssuer(issuerDid, record?.didDocument);
+    if (algorithm) {
+      throw new BadRequestException(
+        `The issuer DID uses an ${algorithm} (post-quantum) key, which cannot sign a W3C Bitstring Status List. Issue a revocable SD-JWT VC instead: it uses a Token Status List.`
+      );
+    }
+  }
+
+  /**
    * Reserves a random free index in the org's active list of `listType` for `issuerDid`, opening a new
    * list when there is none or it is full. Lists made before the kind was recorded (listType null) are
    * never picked: their kind is unknown, and reusing one for the other kind breaks issuance.
@@ -149,6 +167,9 @@ export class StatusListAllocatorService {
     }
     if (!Object.values(StatusListType).includes(listType)) {
       throw new Error(`Unknown status list type: ${listType}`);
+    }
+    if (StatusListType.BitstringStatusList === listType) {
+      await this.assertBitstringSupportedForIssuer(orgId, issuerDid);
     }
     const defaultListSize = CommonConstants.DEFAULT_STATUS_LIST_SIZE;
     return this.prisma.$transaction(async (tx) => {

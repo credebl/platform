@@ -35,6 +35,7 @@ model user {
   user_role_mapping      user_role_mapping[]
   cloud_wallet_user_info cloud_wallet_user_info[]
   oid4vcHolderPrimaryDids oid4vc_holder_primary_did[]
+  oid4vcHolderPresentations oid4vc_holder_presentation[]
   accounts               account[]
   sessions               session[]
   ecosystemInvitations   ecosystem_invitations[]
@@ -258,7 +259,7 @@ model org_dids {
   lastChangedBy       String     @db.Uuid
   orgId               String     @db.Uuid
   isPrimaryDid        Boolean
-  did                 String     @db.VarChar(500)
+  did                 String     @db.VarChar
   didDocument         Json
   orgAgentId          String     @db.Uuid
   isArchived          Boolean    @default(false)
@@ -607,6 +608,22 @@ model oid4vc_holder_primary_did {
 
   @@unique([orgId, userId, holderTenantId])
   @@index([userId, holderTenantId])
+}
+
+// One OpenID4VP presentation a cloud-wallet holder made. The presented tokens are never stored: only the verifier,
+// the outcome and which credential queries were answered, so the holder can see what they shared and with whom.
+model oid4vc_holder_presentation {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @db.Uuid
+  verifierClientId   String?  @db.Text
+  status             String   @db.VarChar(20)
+  verifierStatus     Int?
+  credentialQueryIds String[] @default([])
+  createDateTime     DateTime @default(now()) @db.Timestamptz(6)
+
+  user user @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createDateTime])
 }
 
 model client_aliases {

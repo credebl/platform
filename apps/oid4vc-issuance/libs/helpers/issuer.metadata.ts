@@ -422,7 +422,7 @@ export type MlDsaMetadataOptions = {
   issuerDidAlgorithm?: MlDsaAlgorithm;
 };
 
-const ML_DSA_CAPABLE_FORMATS: string[] = [CredentialFormat.SdJwtVc, CredentialFormat.JwtVcJsonLd];
+const ML_DSA_CAPABLE_FORMATS: ReadonlySet<string> = new Set([CredentialFormat.SdJwtVc, CredentialFormat.JwtVcJsonLd]);
 const DID_SIGNER_OPTION = 'DID';
 
 /**
@@ -434,7 +434,7 @@ export function applyMlDsaToCredentialConfig(
   signerOption: unknown,
   options: MlDsaMetadataOptions = {}
 ): CredentialConfig {
-  if (!options.pqcPreviewEnabled || !ML_DSA_CAPABLE_FORMATS.includes(config.format)) {
+  if (!options.pqcPreviewEnabled || !ML_DSA_CAPABLE_FORMATS.has(config.format)) {
     return config;
   }
   const updated: CredentialConfig = { ...config };

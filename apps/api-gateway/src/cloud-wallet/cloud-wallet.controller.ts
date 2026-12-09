@@ -1166,7 +1166,7 @@ export class CloudWalletController {
     type: ApiResponseDto
   })
   @UseGuards(AuthGuard('jwt'), UserRoleGuard)
-  async getHolderProfile(@Res() res: Response, @User() user: user): Promise<Response> {
+  getHolderProfile(@Res() res: Response, @User() user: user): Response {
     const finalResponse: IResponse = {
       statusCode: HttpStatus.OK,
       message: ResponseMessages.user.success.fetchProfile,

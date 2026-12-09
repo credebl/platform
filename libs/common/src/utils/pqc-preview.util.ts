@@ -22,6 +22,9 @@ export const ML_DSA_KEY_TYPES: Readonly<Record<string, MlDsaAlgorithm>> = Object
   'ml-dsa-87': 'ML-DSA-87'
 });
 
+// Own keys only, so inherited names such as `toString` never count as a key type.
+const ML_DSA_KEY_TYPE_NAMES: ReadonlySet<string> = new Set(Object.keys(ML_DSA_KEY_TYPES));
+
 // Draft multicodec codes 0x1210-0x1212, varint encoded, that prefix an ML-DSA Multikey / did:key.
 const ML_DSA_MULTICODEC_PREFIXES: readonly [number, number, MlDsaAlgorithm][] = [
   [0x90, 0x24, 'ML-DSA-44'],
@@ -43,7 +46,7 @@ export function isMlDsaAlgorithm(alg: unknown): alg is MlDsaAlgorithm {
 
 export function isMlDsaKeyType(keyType: unknown): boolean {
   // Exact match: agent-controller only accepts the lower-case spelling.
-  return 'string' === typeof keyType && Object.prototype.hasOwnProperty.call(ML_DSA_KEY_TYPES, keyType);
+  return 'string' === typeof keyType && ML_DSA_KEY_TYPE_NAMES.has(keyType);
 }
 
 export function mlDsaAlgorithmForKeyType(keyType: unknown): MlDsaAlgorithm | undefined {

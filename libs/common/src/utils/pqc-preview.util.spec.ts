@@ -39,6 +39,8 @@ describe('pqc-preview.util', () => {
     expect(isMlDsaKeyType('ML-DSA-65')).toBe(false);
     expect(isMlDsaKeyType('ed25519')).toBe(false);
     expect(isMlDsaKeyType(undefined)).toBe(false);
+    expect(isMlDsaKeyType('toString')).toBe(false);
+    expect(isMlDsaKeyType('constructor')).toBe(false);
   });
 
   it('reads the algorithm of an ML-DSA did:key from its base64url multibase', () => {

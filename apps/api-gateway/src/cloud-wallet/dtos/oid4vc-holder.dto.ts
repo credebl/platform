@@ -69,6 +69,12 @@ export class AuthorizationRequestDto {
 const DID_URL_PATTERN = /^did:[a-z0-9]+:\S+$/i;
 
 /**
+ * Longest DID URL accepted for holder binding. An ML-DSA did:key carries the whole public key, and its DID URL
+ * repeats it as the fragment: about 7,000 characters for ML-DSA-87.
+ */
+export const MAX_HOLDER_DID_URL_LENGTH = 8192;
+
+/**
  * Mirror of the agent-controller `binding` object. It is validated at the platform boundary and forwarded
  * unchanged; the platform never derives binding options from its primary DID suggestion.
  */
@@ -100,7 +106,9 @@ export class CredentialBindingOptionsDto {
   @IsOptional()
   @IsString({ message: 'binding.holderDidUrl must be a string' })
   @Matches(DID_URL_PATTERN, { message: 'binding.holderDidUrl must be a DID or DID URL' })
-  @MaxLength(2048, { message: 'binding.holderDidUrl must be at most 2048 characters' })
+  @MaxLength(MAX_HOLDER_DID_URL_LENGTH, {
+    message: `binding.holderDidUrl must be at most ${MAX_HOLDER_DID_URL_LENGTH} characters`
+  })
   holderDidUrl?: string;
 
   @ApiPropertyOptional({
@@ -220,7 +228,9 @@ export class RequestCredentialDto {
   @IsString({ message: 'holderDidUrl must be a string' })
   @Transform(({ value }) => trim(value))
   @Matches(/^did:[a-z0-9]+:\S+$/i, { message: 'holderDidUrl must be a DID or DID URL' })
-  @MaxLength(2048, { message: 'holderDidUrl must be at most 2048 characters' })
+  @MaxLength(MAX_HOLDER_DID_URL_LENGTH, {
+    message: `holderDidUrl must be at most ${MAX_HOLDER_DID_URL_LENGTH} characters`
+  })
   holderDidUrl?: string;
 
   @ApiPropertyOptional({

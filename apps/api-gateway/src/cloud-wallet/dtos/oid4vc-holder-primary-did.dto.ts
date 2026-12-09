@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
 import { trim } from '@credebl/common/cast.helper';
+import { MAX_HOLDER_DID_URL_LENGTH } from './oid4vc-holder.dto';
 
 /**
  * A UI-only suggestion. The platform never adds `didUrl` to an OID4VC credential request on the user's behalf.
@@ -15,7 +16,7 @@ export class SetHolderPrimaryDidDto {
   @IsNotEmpty({ message: 'please provide a valid didUrl' })
   @Transform(({ value }) => trim(value))
   @Matches(/^did:[a-z0-9]+:\S+$/i, { message: 'didUrl must be a DID or DID URL' })
-  @MaxLength(2048, { message: 'didUrl must be at most 2048 characters' })
+  @MaxLength(MAX_HOLDER_DID_URL_LENGTH, { message: `didUrl must be at most ${MAX_HOLDER_DID_URL_LENGTH} characters` })
   didUrl!: string;
 
   @ApiProperty({ example: 'tenant-uuid', description: 'Holder tenant that owns the DID' })

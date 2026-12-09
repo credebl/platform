@@ -34,6 +34,7 @@ The agent enforces the same rule, so enabling the flag on only one side still fa
 |                                          | `proof_signing_alg_values_supported` of those two formats also lists `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87`, after the classical algorithms                                                |
 | Revocation                               | ML-DSA issuers revoke SD-JWT VCs through a Token Status List. A W3C Bitstring Status List is refused for an ML-DSA issuer DID: its JSON-LD suites are Ed25519 only                           |
 | Cloud wallet holder binding              | `binding.signatureAlgorithm: "ML-DSA-44"` (or 65/87) in `new-key` mode. It is never chosen automatically                                                                                     |
+| Cloud wallet existing-DID binding        | `binding.holderDidUrl` (and the flat `holderDidUrl` and primary DID) accept up to 8,192 characters, so an ML-DSA `did:key` DID URL (about 3,500 to 7,000 characters) fits                    |
 | OID4VP verification                      | Unchanged on the platform: the agent verifies ML-DSA presentations                                                                                                                          |
 
 ## What it refuses
@@ -50,6 +51,9 @@ The agent enforces the same rule, so enabling the flag on only one side still fa
   or from ML-DSA, update the issuer (or a template) so the metadata advertises the right algorithm.
 - ML-DSA credentials and DIDs are large (an SD-JWT VC is about 7–15 KB). Share offers by `credential_offer_uri` and
   presentation requests by `request_uri` rather than inline values or QR codes.
+- The cloud wallet holds ML-DSA credentials only when its base agent runs an agent-controller with the preview on.
+  Tenants of a base agent without ML-DSA support cannot create ML-DSA DIDs, request ML-DSA-bound credentials or verify
+  ML-DSA-signed presentation requests.
 - Few wallets and verifiers accept ML-DSA today. Use it only with parties you know support it, and keep a classical DID
   for everything else.
 

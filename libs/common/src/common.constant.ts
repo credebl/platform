@@ -483,7 +483,9 @@ export enum CommonConstants {
   OID4VC_HOLDER_REQUEST_CREDENTIAL = '/openid4vc/holder/request-credential',
   OID4VC_HOLDER_RESOLVE_PROOF_REQUEST = '/openid4vc/holder/resolve-proof-request',
   OID4VC_HOLDER_ACCEPT_PROOF_REQUEST = '/openid4vc/holder/accept-proof-request',
-  CLOUD_WALLET_REQUEST_TIMEOUT = 60000
+  CLOUD_WALLET_REQUEST_TIMEOUT = 60000,
+  // The most OpenID4VP presentations a holder's history returns, newest first.
+  OID4VP_PRESENTATION_HISTORY_LIMIT = 200
 }
 export const MICRO_SERVICE_NAME = Symbol('MICRO_SERVICE_NAME');
 export const ATTRIBUTE_NAME_REGEX = /\['(.*?)'\]/;

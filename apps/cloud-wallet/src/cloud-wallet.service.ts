@@ -38,11 +38,14 @@ import {
   IRequestCredential,
   IResolveProofRequest,
   IAcceptOid4vpProofRequest,
+  IGetOid4vpPresentations,
+  IOid4vpPresentationRecord,
   IDecodeMdoc,
   IDecodeSdJwt,
   IDeleteHolderCredential
 } from '@credebl/common/interfaces/cloud-wallet.interface';
 import { withHolderBinding } from './oid4vc-holder.helper';
+import { summarizeOid4vpPresentation } from './oid4vp-presentation-history';
 import { CloudWalletRepository } from './cloud-wallet.repository';
 import { ResponseMessages } from '@credebl/common/response-messages';
 import { CloudWalletType } from '@credebl/enum/enum';
@@ -866,10 +869,44 @@ export class CloudWalletService {
       const { agentEndpoint } = baseWalletDetails;
 
       const url = `${agentEndpoint}${CommonConstants.OID4VC_HOLDER_ACCEPT_PROOF_REQUEST}`;
-      return await this.commonService.httpPost(url, payload, this._holderRequestConfig(decryptedApiKey));
+      const response = await this.commonService.httpPost(url, payload, this._holderRequestConfig(decryptedApiKey));
+      await this._recordOid4vpPresentation(userId, payload.proofRequestUri, response);
+      return response;
     } catch (error) {
       await this.commonService.handleError(error);
       throw error;
+    }
+  }
+
+  /**
+   * The holder's OpenID4VP presentation history, newest first
+   * @param presentationsPayload
+   * @returns presentation records
+   */
+  async getOid4vpPresentations(presentationsPayload: IGetOid4vpPresentations): Promise<IOid4vpPresentationRecord[]> {
+    try {
+      return await this.cloudWalletRepository.getOid4vpPresentations(
+        presentationsPayload.userId,
+        CommonConstants.OID4VP_PRESENTATION_HISTORY_LIMIT
+      );
+    } catch (error) {
+      await this.commonService.handleError(error);
+      throw error;
+    }
+  }
+
+  /**
+   * Keep a record of a presentation the wallet sent. Failing to record it never fails the presentation, which the
+   * verifier has already received.
+   */
+  private async _recordOid4vpPresentation(userId: string, proofRequestUri: string, response: unknown): Promise<void> {
+    try {
+      await this.cloudWalletRepository.storeOid4vpPresentation(
+        userId,
+        summarizeOid4vpPresentation(proofRequestUri, response)
+      );
+    } catch (error) {
+      this.logger.warn(`Could not record the OpenID4VP presentation: ${error}`);
     }
   }
 

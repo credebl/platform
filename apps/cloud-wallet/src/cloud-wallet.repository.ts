@@ -3,8 +3,14 @@ import { PrismaService } from '@credebl/prisma-service';
 import { CloudWalletType } from '@credebl/enum/enum';
 // eslint-disable-next-line camelcase
 import { cloud_wallet_user_info, user } from '@prisma/client';
-import { ICloudWalletDetails, IGetStoredWalletInfo, IStoredWalletDetails, IStoreWalletInfo } from '@credebl/common/interfaces/cloud-wallet.interface';
-
+import {
+  ICloudWalletDetails,
+  IGetStoredWalletInfo,
+  IOid4vpPresentationRecord,
+  IStoredWalletDetails,
+  IStoreWalletInfo
+} from '@credebl/common/interfaces/cloud-wallet.interface';
+import { IOid4vpPresentationSummary } from './oid4vp-presentation-history';
 
 @Injectable()
 export class CloudWalletRepository {
@@ -13,7 +19,6 @@ export class CloudWalletRepository {
     private readonly logger: Logger
   ) {}
 
- 
   // eslint-disable-next-line camelcase
   async getCloudWalletDetails(type: CloudWalletType): Promise<cloud_wallet_user_info> {
     try {
@@ -60,7 +65,18 @@ export class CloudWalletRepository {
   // eslint-disable-next-line camelcase
   async storeCloudWalletDetails(cloudWalletDetails: ICloudWalletDetails): Promise<IStoredWalletDetails> {
     try {
-      const {label, lastChangedBy, tenantId, type, userId, agentApiKey, agentEndpoint, email, key, connectionImageUrl} = cloudWalletDetails;
+      const {
+        label,
+        lastChangedBy,
+        tenantId,
+        type,
+        userId,
+        agentApiKey,
+        agentEndpoint,
+        email,
+        key,
+        connectionImageUrl
+      } = cloudWalletDetails;
 
       return await this.prisma.cloud_wallet_user_info.create({
         data: {
@@ -84,7 +100,6 @@ export class CloudWalletRepository {
           tenantId: true,
           label: true,
           lastChangedDateTime: true
-          
         }
       });
     } catch (error) {
@@ -124,7 +139,7 @@ export class CloudWalletRepository {
         },
         select: {
           id: true,
-          email: true, 
+          email: true,
           type: true,
           userId: true,
           agentEndpoint: true
@@ -147,6 +162,36 @@ export class CloudWalletRepository {
       return userDetails;
     } catch (error) {
       this.logger.error(`Error in getUserInfo: ${error}`);
+      throw error;
+    }
+  }
+
+  async storeOid4vpPresentation(userId: string, summary: IOid4vpPresentationSummary): Promise<void> {
+    try {
+      await this.prisma.oid4vc_holder_presentation.create({ data: { userId, ...summary } });
+    } catch (error) {
+      this.logger.error(`Error in storeOid4vpPresentation: ${error}`);
+      throw error;
+    }
+  }
+
+  async getOid4vpPresentations(userId: string, take: number): Promise<IOid4vpPresentationRecord[]> {
+    try {
+      return await this.prisma.oid4vc_holder_presentation.findMany({
+        where: { userId },
+        orderBy: { createDateTime: 'desc' },
+        take,
+        select: {
+          id: true,
+          verifierClientId: true,
+          status: true,
+          verifierStatus: true,
+          credentialQueryIds: true,
+          createDateTime: true
+        }
+      });
+    } catch (error) {
+      this.logger.error(`Error in getOid4vpPresentations: ${error}`);
       throw error;
     }
   }

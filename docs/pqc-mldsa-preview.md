@@ -45,6 +45,24 @@ The agent enforces the same rule, so enabling the flag on only one side still fa
 - mdoc (ISO 18013-5) and X.509: the standard allows only ECDSA and EdDSA. Templates signed with an X.509 certificate
   keep their classical algorithm even when the organization DID is ML-DSA, and X.509 key types are unchanged.
 
+## Upgrading
+
+Two database migrations come with this change. Both are additive, and neither is undone by rolling back to an earlier
+image, so roll back the services, not the database.
+
+- `20261209120000_org_dids_did_unbounded` widens `org_dids.did` from `VARCHAR(500)` to `VARCHAR`. An ML-DSA `did:key`
+  embeds the whole public key (about 1,800 to 3,500 characters). The column has no index, so this is a metadata-only
+  change, and earlier images keep working against the wider column.
+- `20261209130000_add_oid4vc_holder_presentation` adds the `oid4vc_holder_presentation` table: the cloud wallet's record
+  of each OpenID4VP presentation a holder sends, which the holder's proof history lists. It keeps the verifier's
+  `client_id`, the outcome and the answered credential query ids, never the presented credentials or claims. Earlier
+  images ignore the table.
+
+To give cloud-wallet holders ML-DSA, turn the preview on in the agent that the base wallet record
+(`cloud_wallet_user_info` of type `CLOUD_BASE_WALLET`) already points to. Do not point the base wallet record at a new
+agent: every holder's tenant lives in the base agent's wallet, so holders created on the old agent stop working until
+the record points back to it.
+
 ## Notes
 
 - Issuer metadata is rebuilt when the issuer or its templates change. After changing the organization's primary DID to

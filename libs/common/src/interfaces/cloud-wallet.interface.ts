@@ -409,6 +409,20 @@ export interface IAcceptOid4vpProofRequest {
   email?: string;
 }
 
+export interface IGetOid4vpPresentations {
+  userId: string;
+  email?: string;
+}
+
+export interface IOid4vpPresentationRecord {
+  id: string;
+  verifierClientId: string | null;
+  status: string;
+  verifierStatus: number | null;
+  credentialQueryIds: string[];
+  createDateTime: Date;
+}
+
 export interface IDecodeMdoc {
   base64Url: string;
   userId?: string;

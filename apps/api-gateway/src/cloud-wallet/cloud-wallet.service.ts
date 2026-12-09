@@ -25,6 +25,8 @@ import {
   IRequestCredential,
   IResolveProofRequest,
   IAcceptOid4vpProofRequest,
+  IGetOid4vpPresentations,
+  IOid4vpPresentationRecord,
   IDecodeMdoc,
   IDecodeSdJwt,
   IDeleteHolderCredential
@@ -226,6 +228,14 @@ export class CloudWalletService extends BaseService {
       this.cloudWalletServiceProxy,
       'oid4vc-holder-accept-proof-request',
       acceptProofRequestDetails
+    );
+  }
+
+  getOid4vpPresentations(presentationsPayload: IGetOid4vpPresentations): Promise<IOid4vpPresentationRecord[]> {
+    return this.natsClient.sendNatsMessage(
+      this.cloudWalletServiceProxy,
+      'oid4vc-holder-get-presentations',
+      presentationsPayload
     );
   }
 

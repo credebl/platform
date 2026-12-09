@@ -685,7 +685,8 @@ export const ResponseMessages = {
       authorizationRequest: 'Authorization request initiated successfully',
       requestCredential: 'Credential requested successfully',
       resolveProofRequest: 'Proof request resolved successfully',
-      acceptProofRequestOid4vc: 'Proof request accepted successfully'
+      acceptProofRequestOid4vc: 'Proof request accepted successfully',
+      getOid4vpPresentations: 'Presentation history fetched successfully'
     },
     error: {
       baseWalletNotFound: 'Base wallet configuration not found',

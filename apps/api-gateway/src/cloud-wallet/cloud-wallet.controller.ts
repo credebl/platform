@@ -1117,4 +1117,33 @@ export class CloudWalletController {
     };
     return res.status(HttpStatus.CREATED).json(finalResponse);
   }
+
+  /**
+   * Get the holder's OpenID4VP presentation history
+   * @param res
+   * @param user
+   * @returns presentations the wallet sent, newest first
+   */
+  @Get('/oid4vc/holder/presentations')
+  @ApiOperation({
+    summary: 'Get OID4VP Presentation History',
+    description:
+      'Endpoint to list the OpenID4VP presentations this wallet sent, newest first: the verifier, the outcome and the answered credential queries. The presented credentials are not stored.'
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Presentation history retrieved successfully',
+    type: ApiResponseDto
+  })
+  @UseGuards(AuthGuard('jwt'), UserRoleGuard)
+  async getOid4vpPresentations(@Res() res: Response, @User() user: user): Promise<Response> {
+    const { id, email } = user;
+    const presentations = await this.cloudWalletService.getOid4vpPresentations({ userId: id, email });
+    const finalResponse: IResponse = {
+      statusCode: HttpStatus.OK,
+      message: ResponseMessages.cloudWallet.success.getOid4vpPresentations,
+      data: presentations
+    };
+    return res.status(HttpStatus.OK).json(finalResponse);
+  }
 }

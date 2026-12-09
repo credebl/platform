@@ -43,7 +43,11 @@ export class CreateDidDto {
   })
   seed?: string;
 
-  @ApiPropertyOptional({ example: 'ed25519' })
+  @ApiPropertyOptional({
+    example: 'ed25519',
+    description:
+      'Key type. did:key and did:web also accept ml-dsa-44, ml-dsa-65 and ml-dsa-87 (post-quantum, preview: only when PQC_PREVIEW_ENABLED=true).'
+  })
   @Transform(({ value }) => trim(value))
   @IsOptional()
   @IsString({ message: 'key type be in string format.' })

@@ -96,3 +96,76 @@ describe('proof_signing_alg_values_supported', () => {
     expect(proofAlgs(config)).toEqual(['ES256', 'EdDSA']);
   });
 });
+
+describe('ML-DSA (post-quantum) preview', () => {
+  const row = (name: string, format: string, attributes: object, signerOption?: string): Record<string, unknown> => ({
+    name,
+    format,
+    attributes,
+    appearance: {},
+    signerOption
+  });
+  const mdocTemplate = { doctype: 'org.iso.18013.5.1.mDL', namespaces: [] };
+  const allFormats = (signerOption?: string): Record<string, unknown>[] => [
+    row('sd', 'dc+sd-jwt', baseTemplate, signerOption),
+    row('jwt', 'jwt_vc_json-ld', baseTemplate, signerOption),
+    row('ldp', 'ldp_vc', baseTemplate, signerOption),
+    row('mdl', 'mso_mdoc', mdocTemplate, signerOption)
+  ];
+  const proofAlgs = (config: { proof_types_supported?: Record<string, unknown> }): unknown =>
+    (config.proof_types_supported?.jwt as { proof_signing_alg_values_supported?: unknown })
+      ?.proof_signing_alg_values_supported;
+
+  it('changes nothing while the preview is off, even for an ML-DSA issuer DID', () => {
+    const off = buildCredentialConfigurationsSupported(allFormats('DID'), [], {
+      pqcPreviewEnabled: false,
+      issuerDidAlgorithm: 'ML-DSA-65'
+    });
+    expect(off).toEqual(buildCredentialConfigurationsSupported(allFormats('DID'), []));
+  });
+
+  it('advertises the issuer DID algorithm for DID-signed SD-JWT VC and jwt_vc_json-ld', () => {
+    const configs = buildCredentialConfigurationsSupported(allFormats('DID'), [], {
+      pqcPreviewEnabled: true,
+      issuerDidAlgorithm: 'ML-DSA-65'
+    });
+    expect(configs['sd-sdjwt'].credential_signing_alg_values_supported).toEqual(['ML-DSA-65']);
+    expect(configs['jwt-jwt-vc-json-ld'].credential_signing_alg_values_supported).toEqual(['ML-DSA-65']);
+  });
+
+  it('never changes mso_mdoc or ldp_vc', () => {
+    const configs = buildCredentialConfigurationsSupported(allFormats('DID'), [], {
+      pqcPreviewEnabled: true,
+      issuerDidAlgorithm: 'ML-DSA-65'
+    });
+    expect(configs['mdl-mdoc'].credential_signing_alg_values_supported).toEqual([-7]);
+    expect(proofAlgs(configs['mdl-mdoc'])).toEqual(['ES256', 'EdDSA']);
+    expect(configs['ldp-ldp-vc'].credential_signing_alg_values_supported).toEqual([
+      'Ed25519Signature2018',
+      'Ed25519Signature2020',
+      'EdDSA'
+    ]);
+  });
+
+  it('keeps ES256 for templates signed with an X.509 certificate', () => {
+    const configs = buildCredentialConfigurationsSupported(allFormats('X509_P256'), [], {
+      pqcPreviewEnabled: true,
+      issuerDidAlgorithm: 'ML-DSA-65'
+    });
+    expect(configs['sd-sdjwt'].credential_signing_alg_values_supported).toEqual(['ES256']);
+  });
+
+  it('accepts ML-DSA holder proofs after the classical algorithms, for a classical issuer too', () => {
+    const configs = buildCredentialConfigurationsSupported(allFormats('DID'), [], { pqcPreviewEnabled: true });
+    expect(configs['sd-sdjwt'].credential_signing_alg_values_supported).toEqual(['ES256']);
+    expect(proofAlgs(configs['sd-sdjwt'])).toEqual(['ES256', 'EdDSA', 'RS256', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87']);
+    expect(proofAlgs(configs['jwt-jwt-vc-json-ld'])).toEqual([
+      'ES256',
+      'EdDSA',
+      'RS256',
+      'ML-DSA-44',
+      'ML-DSA-65',
+      'ML-DSA-87'
+    ]);
+  });
+});

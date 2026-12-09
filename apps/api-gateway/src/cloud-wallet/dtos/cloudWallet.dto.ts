@@ -157,7 +157,11 @@ export class CreateCloudWalletDidDto {
   })
   seed?: string;
 
-  @ApiProperty({ example: 'ed25519' })
+  @ApiProperty({
+    example: 'ed25519',
+    description:
+      'Key type. did:key and did:web also accept ml-dsa-44, ml-dsa-65 and ml-dsa-87 (post-quantum, preview: only when PQC_PREVIEW_ENABLED=true).'
+  })
   @IsNotEmpty({ message: 'key type is required' })
   @Transform(({ value }) => trim(value))
   @IsString({ message: 'key type be in string format.' })

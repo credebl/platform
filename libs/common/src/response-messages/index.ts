@@ -456,6 +456,8 @@ export const ResponseMessages = {
       requiredNetwork: 'Network is required',
       keyType: 'Only ed25519 key type is supported',
       keyTypeWeb: 'Only ed25519 and bls12381g2 key type is supported',
+      keyTypeMlDsaMethod:
+        'ML-DSA key types (ml-dsa-44, ml-dsa-65, ml-dsa-87) are only supported for did:key and did:web',
       requiredEndorserDid: 'Role or endorser DID is required',
       requiredPrivateKey:
         'encryptedKey is required for polygon method. Request a key import session and send the encryptedKey envelope',
@@ -766,6 +768,8 @@ export const ResponseMessages = {
     },
     error: {
       errorCreateOffer: 'Error while creating OID4VC credential offer on agent.',
+      mlDsaLdpVcNotSupported:
+        'The organization DID uses an ML-DSA (post-quantum) key, which cannot sign ldp_vc credentials. Use dc+sd-jwt or jwt_vc_json-ld, or a classical DID.',
       errorUpdateOffer: 'Error while updating OID4VC credential offer on agent.',
       deleteFailed: 'Failed to delete OID4VC credential offer.',
       invalidOfferId: 'Invalid OID4VC credential offer ID.',

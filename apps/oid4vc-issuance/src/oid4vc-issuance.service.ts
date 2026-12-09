@@ -76,6 +76,7 @@ import {
 } from '../libs/helpers/reissue-offer';
 import { Oid4vcCredentialOfferWebhookPayload } from '../interfaces/oid4vc-wh-interfaces';
 import { ErrorHandler } from '@credebl/common';
+import { isPqcPreviewEnabled, mlDsaAlgorithmForIssuer } from '@credebl/common/utils/pqc-preview.util';
 
 type CredentialDisplayItem = {
   logo?: { uri: string; alt_text?: string };
@@ -677,6 +678,18 @@ export class Oid4vcIssuanceService {
       //TDOD: signerOption should be under credentials change this with x509 support
       const signerOptions: ISignerOption[] = [];
       const activeCertificateDetails: X509CertificateRecord[] = [];
+      // An ML-DSA organization DID cannot sign ldp_vc: the JSON-LD suites the platform issues with are Ed25519 only.
+      if (
+        getAllOfferTemplates.some(
+          (template) => template.signerOption === SignerOption.DID && template.format === CredentialFormat.LdpVc
+        ) &&
+        mlDsaAlgorithmForIssuer(
+          agentDetails.orgDid,
+          await this.oid4vcIssuanceRepository.getOrgDidDocument(orgId, agentDetails.orgDid)
+        )
+      ) {
+        throw new BadRequestException(ResponseMessages.oidcIssuerSession.error.mlDsaLdpVcNotSupported);
+      }
       for (const template of getAllOfferTemplates) {
         if (template.signerOption === SignerOption.DID) {
           signerOptions.push({
@@ -1136,9 +1149,16 @@ export class Oid4vcIssuanceService {
       const issuerDetails = await this.oid4vcIssuanceRepository.getOidcIssuerDetailsById(issuerId);
       const templates = await this.oid4vcIssuanceRepository.getTemplatesByIssuerId(issuerId);
 
+      const pqcPreviewEnabled = isPqcPreviewEnabled();
+      let issuerDidAlgorithm;
+      if (pqcPreviewEnabled && issuerDetails?.orgAgentId) {
+        const issuerDid = await this.oid4vcIssuanceRepository.getIssuerOrgDid(issuerDetails.orgAgentId);
+        issuerDidAlgorithm = issuerDid ? mlDsaAlgorithmForIssuer(issuerDid.did, issuerDid.didDocument) : undefined;
+      }
       const credentialConfigurationsSupported = buildCredentialConfigurationsSupported(
         templates,
-        issuerDetails?.cryptographicBindingMethods
+        issuerDetails?.cryptographicBindingMethods,
+        { pqcPreviewEnabled, issuerDidAlgorithm }
       );
       return buildIssuerPayload({ credentialConfigurationsSupported }, issuerDetails);
     } catch (error) {

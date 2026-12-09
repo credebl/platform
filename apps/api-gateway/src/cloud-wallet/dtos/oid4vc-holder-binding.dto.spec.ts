@@ -125,4 +125,40 @@ describe('RequestCredentialDto binding validation (design spec 5.1 / 5.2)', () =
 
     expect(forwarded.binding).toEqual({ mode: 'new-key', signatureAlgorithm: 'ES256' });
   });
+
+  describe('ML-DSA (post-quantum) signatureAlgorithm preview', () => {
+    const original = process.env.PQC_PREVIEW_ENABLED;
+    afterEach(() => {
+      if (undefined === original) {
+        delete process.env.PQC_PREVIEW_ENABLED;
+      } else {
+        process.env.PQC_PREVIEW_ENABLED = original;
+      }
+    });
+
+    it('refuses an ML-DSA holder key while the preview is off', async () => {
+      delete process.env.PQC_PREVIEW_ENABLED;
+      const messages = await errorMessages({
+        ...base,
+        binding: { mode: 'new-key', didMethod: 'did:jwk', signatureAlgorithm: 'ML-DSA-44' }
+      });
+
+      expect(messages.join(' ')).toContain('PQC_PREVIEW_ENABLED=true');
+    });
+
+    it('forwards an explicit ML-DSA holder key unchanged when the preview is on', async () => {
+      process.env.PQC_PREVIEW_ENABLED = 'true';
+      const binding = { mode: 'new-key', didMethod: 'did:jwk', signatureAlgorithm: 'ML-DSA-44' };
+      const forwarded = await transform({ ...base, binding });
+
+      expect(forwarded.binding).toEqual(binding);
+    });
+
+    it('leaves classical algorithms alone while the preview is off', async () => {
+      delete process.env.PQC_PREVIEW_ENABLED;
+      const binding = { mode: 'new-key', didMethod: 'did:jwk', signatureAlgorithm: 'ES256' };
+
+      await expect(transform({ ...base, binding })).resolves.toBeDefined();
+    });
+  });
 });

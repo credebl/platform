@@ -11,6 +11,7 @@ import {
   SdJwtTemplate
 } from 'apps/oid4vc-issuance/interfaces/oid4vc-template.interfaces';
 import { CredentialFormat } from '@credebl/enum/enum';
+import { ML_DSA_ALGORITHMS, MlDsaAlgorithm } from '@credebl/common/utils/pqc-preview.util';
 
 type AttributeDisplay = { name: string; locale: string };
 
@@ -409,9 +410,61 @@ export function buildCredentialConfig(
  * Build agent payload from Prisma rows (attributes/appearance are Prisma.JsonValue).
  * Safely coerces JSON and then builds the same structure as Builder #2.
  */
+/**
+ * ML-DSA (post-quantum) preview options for the issuer metadata. Both only take effect while the preview is enabled,
+ * and only for the JOSE formats agent-controller can sign with ML-DSA (dc+sd-jwt and jwt_vc_json-ld). mso_mdoc and
+ * ldp_vc are never changed: ISO 18013-5 and the JSON-LD suites have no ML-DSA.
+ */
+export type MlDsaMetadataOptions = {
+  /** PQC_PREVIEW_ENABLED on the platform. */
+  pqcPreviewEnabled?: boolean;
+  /** ML-DSA algorithm of the organization DID that signs templates whose signer option is DID. */
+  issuerDidAlgorithm?: MlDsaAlgorithm;
+};
+
+const ML_DSA_CAPABLE_FORMATS: string[] = [CredentialFormat.SdJwtVc, CredentialFormat.JwtVcJsonLd];
+const DID_SIGNER_OPTION = 'DID';
+
+/**
+ * With the preview on: a template signed by an ML-DSA organization DID advertises that algorithm, and holders may prove
+ * possession with an ML-DSA key in addition to the classical algorithms, which stay first.
+ */
+export function applyMlDsaToCredentialConfig(
+  config: CredentialConfig,
+  signerOption: unknown,
+  options: MlDsaMetadataOptions = {}
+): CredentialConfig {
+  if (!options.pqcPreviewEnabled || !ML_DSA_CAPABLE_FORMATS.includes(config.format)) {
+    return config;
+  }
+  const updated: CredentialConfig = { ...config };
+  // Templates without a signer option are DID signed (the column defaults to DID).
+  if (
+    options.issuerDidAlgorithm &&
+    (undefined === signerOption || null === signerOption || DID_SIGNER_OPTION === signerOption)
+  ) {
+    updated.credential_signing_alg_values_supported = [options.issuerDidAlgorithm];
+  }
+  const jwtProof = (config.proof_types_supported?.jwt ?? undefined) as
+    { proof_signing_alg_values_supported?: string[] } | undefined;
+  if (jwtProof?.proof_signing_alg_values_supported) {
+    updated.proof_types_supported = {
+      ...config.proof_types_supported,
+      jwt: {
+        ...jwtProof,
+        proof_signing_alg_values_supported: [
+          ...new Set([...jwtProof.proof_signing_alg_values_supported, ...ML_DSA_ALGORITHMS])
+        ]
+      }
+    };
+  }
+  return updated;
+}
+
 export function buildCredentialConfigurationsSupported(
   templateRows: unknown[],
-  issuerBindingMethods: string[] = []
+  issuerBindingMethods: string[] = [],
+  mlDsaOptions: MlDsaMetadataOptions = {}
 ): Record<string, CredentialConfig> {
   const credentialConfigMap: Record<string, CredentialConfig> = {};
 
@@ -453,6 +506,12 @@ export function buildCredentialConfigurationsSupported(
     Object.assign(credentialConfig[dynamicKey].credential_metadata, {
       display: displayConfigurations
     });
+
+    credentialConfig[dynamicKey] = applyMlDsaToCredentialConfig(
+      credentialConfig[dynamicKey],
+      templateRow.signerOption,
+      mlDsaOptions
+    );
 
     Object.assign(credentialConfigMap, credentialConfig);
   }

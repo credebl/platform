@@ -51,6 +51,7 @@ import { Validator } from '@credebl/common/validator';
 import { assertNoPlaintextKeyMaterial } from '@credebl/common/utils/plaintext-key.util';
 import { CommonConstants } from '@credebl/common/common.constant';
 import { UserRoleGuard } from '../authz/guards/user-role.guard';
+import { toHolderProfile } from './holder-profile';
 import { OrgRolesGuard } from '../authz/guards/org-roles.guard';
 import { Roles } from '../authz/decorators/roles.decorator';
 import { OrgRoles } from 'libs/org-roles/enums';
@@ -1143,6 +1144,33 @@ export class CloudWalletController {
       statusCode: HttpStatus.OK,
       message: ResponseMessages.cloudWallet.success.getOid4vpPresentations,
       data: presentations
+    };
+    return res.status(HttpStatus.OK).json(finalResponse);
+  }
+
+  /**
+   * Get the signed-in holder's own profile
+   * @param res
+   * @param user
+   * @returns the holder's name, email and profile image
+   */
+  @Get('/holder/profile')
+  @ApiOperation({
+    summary: 'Get holder profile',
+    description:
+      "Endpoint to read the signed-in holder's own profile. GET /users/profile refuses holder accounts, so the holder wallet reads this instead."
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Holder profile retrieved successfully',
+    type: ApiResponseDto
+  })
+  @UseGuards(AuthGuard('jwt'), UserRoleGuard)
+  async getHolderProfile(@Res() res: Response, @User() user: user): Promise<Response> {
+    const finalResponse: IResponse = {
+      statusCode: HttpStatus.OK,
+      message: ResponseMessages.user.success.fetchProfile,
+      data: toHolderProfile(user)
     };
     return res.status(HttpStatus.OK).json(finalResponse);
   }

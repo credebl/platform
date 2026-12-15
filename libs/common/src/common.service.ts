@@ -4,13 +4,13 @@
 /* eslint-disable space-in-parens */
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 /* eslint-disable @typescript-eslint/explicit-module-boundary-types */
-import * as CryptoJS from 'crypto-js';
 import * as dotenv from 'dotenv';
 
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { IFormattedResponse, IOptionalParams } from './interfaces/interface';
 
 import { CommonConstants } from './common.constant';
+import { decryptSecret, encryptSecret } from './crypto.helper';
 import { HttpService } from '@nestjs/axios';
 import { ResponseMessages } from './response-messages';
 import { RpcException } from '@nestjs/microservices';
@@ -146,9 +146,7 @@ export class CommonService {
   // To decrypt password
   decryptPassword(encryptedPassword) {
     try {
-      const password = CryptoJS.AES.decrypt(encryptedPassword, process.env.CRYPTO_PRIVATE_KEY);
-
-      const decryptedPassword = JSON.parse(password.toString(CryptoJS.enc.Utf8));
+      const decryptedPassword = JSON.parse(decryptSecret(encryptedPassword, process.env.CRYPTO_PRIVATE_KEY));
       return decryptedPassword;
     } catch (error) {
       throw new BadRequestException('Invalid Credentials');
@@ -157,7 +155,7 @@ export class CommonService {
   dataEncryption(data: string) {
     // eslint-disable-next-line no-useless-catch
     try {
-      const encryptedToken = CryptoJS.AES.encrypt(JSON.stringify(data), process.env.CRYPTO_PRIVATE_KEY).toString();
+      const encryptedToken = encryptSecret(JSON.stringify(data), process.env.CRYPTO_PRIVATE_KEY);
 
       return encryptedToken;
     } catch (error) {

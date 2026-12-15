@@ -1,5 +1,3 @@
-import * as CryptoJS from 'crypto-js';
-
 import { BadRequestException, Logger, PipeTransform } from '@nestjs/common';
 import {
   DidMethod,
@@ -23,6 +21,7 @@ import {
 
 import { ISchemaFields } from './interfaces/schema.interface';
 import { ResponseMessages } from './response-messages';
+import { decryptSecret, encryptSecret } from './crypto.helper';
 import { plainToClass } from 'class-transformer';
 
 const logger = new Logger();
@@ -447,10 +446,7 @@ export const encryptClientCredential = async (clientCredential: string): Promise
     if (!process.env.CRYPTO_PRIVATE_KEY) {
       throw new Error('CRYPTO_PRIVATE_KEY environment variable is not set');
     }
-    const encryptedToken = CryptoJS.AES.encrypt(
-      JSON.stringify(clientCredential),
-      process.env.CRYPTO_PRIVATE_KEY
-    ).toString();
+    const encryptedToken = encryptSecret(JSON.stringify(clientCredential), process.env.CRYPTO_PRIVATE_KEY);
 
     logger.debug('Client credentials encrypted successfully');
 
@@ -467,8 +463,7 @@ export const decryptClientCredential = async (encryptedClientCredential: string)
       throw new Error('CRYPTO_PRIVATE_KEY environment variable is not set');
     }
 
-    const bytes = CryptoJS.AES.decrypt(encryptedClientCredential, process.env.CRYPTO_PRIVATE_KEY);
-    const decryptedDataString = bytes.toString(CryptoJS.enc.Utf8);
+    const decryptedDataString = decryptSecret(encryptedClientCredential, process.env.CRYPTO_PRIVATE_KEY);
 
     if (!decryptedDataString) {
       return encryptedClientCredential;

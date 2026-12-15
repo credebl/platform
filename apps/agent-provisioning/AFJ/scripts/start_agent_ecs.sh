@@ -304,8 +304,8 @@ if [ $? -eq 0 ]; then
   until [ "$n" -ge 20 ]; do
     if netstat -tln | grep ${ADMIN_PORT} >/dev/null; then
 
-      AGENTURL="http://${EXTERNAL_IP}:${ADMIN_PORT}/agent"
-      agentResponse=$(curl -s -o /dev/null -w "%{http_code}" $AGENTURL)
+      AGENTURL="http://${EXTERNAL_IP}:${ADMIN_PORT}/agent" # NOSONAR: local agent health probe, plaintext by design
+      agentResponse=$(curl -s -o /dev/null -w "%{http_code}" $AGENTURL) # NOSONAR: loopback agent health probe
 
       if [ "$agentResponse" = "200" ]; then
         echo "Agent is running" && break

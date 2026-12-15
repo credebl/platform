@@ -65,6 +65,7 @@ import { AgentSpinUpStatus, AgentType, DidMethod, Ledgers, OrgAgentType, Promise
 import { AgentServiceRepository } from './repositories/agent-service.repository';
 import { Prisma, RecordType, ledgers, org_agents, organisation, platform_config, user } from '@prisma/client';
 import { CommonConstants } from '@credebl/common/common.constant';
+import { encryptSecret } from '@credebl/common/crypto.helper';
 import { CommonService, stringifyForLog } from '@credebl/common';
 import { GetSchemaAgentRedirection } from 'apps/ledger/src/schema/schema.interface';
 import { ResponseMessages } from '@credebl/common/response-messages';
@@ -75,7 +76,6 @@ import { Cache } from 'cache-manager';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { ledgerName } from '@credebl/common/cast.helper';
 import { InvitationMessage } from '@credebl/common/interfaces/agent-service.interface';
-import * as CryptoJS from 'crypto-js';
 import { UserActivityRepository } from 'libs/user-activity/repositories';
 import { PrismaService } from '@credebl/prisma-service';
 import { from } from 'rxjs';
@@ -2463,7 +2463,7 @@ export class AgentServiceService {
         this.logger.error('CRYPTO_PRIVATE_KEY is not configured');
         throw new InternalServerErrorException('Encryption key is not configured');
       }
-      const encryptedToken = CryptoJS.AES.encrypt(JSON.stringify(token), secret).toString();
+      const encryptedToken = encryptSecret(JSON.stringify(token), secret);
 
       return encryptedToken;
     } catch (error) {

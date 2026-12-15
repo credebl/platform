@@ -1,15 +1,34 @@
 /* eslint-disable camelcase */
-import * as CryptoJS from 'crypto-js';
 import * as fs from 'fs';
 import * as util from 'util';
 
 import { HttpStatus, Logger } from '@nestjs/common';
 
 import { CommonConstants } from '../../common/src/common.constant';
+import { decryptSecret, encryptSecret } from '../../common/src/crypto.helper';
 import { PrismaClient } from '@prisma/client';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
+import { resolve } from 'node:path';
 
-const execPromise = util.promisify(exec);
+const execFilePromise = util.promisify(execFile);
+
+/**
+ * Only these two scripts may be launched by the seed step. The environment
+ * value selects one of two constant paths; it is never concatenated into the
+ * command or its arguments.
+ */
+function seedScriptPath(scriptPath: string): string {
+  switch (scriptPath) {
+    case 'prisma/scripts/geo_location_data_import.sh':
+    case '/prisma/scripts/geo_location_data_import.sh':
+      return resolve(process.cwd(), 'prisma/scripts/geo_location_data_import.sh');
+    case 'prisma/scripts/update_client_credential_data.sh':
+    case '/prisma/scripts/update_client_credential_data.sh':
+      return resolve(process.cwd(), 'prisma/scripts/update_client_credential_data.sh');
+    default:
+      throw new Error('Unsupported seed script path');
+  }
+}
 
 const prisma = new PrismaClient({
   // Added prisma logging for better debugging
@@ -453,9 +472,7 @@ const importGeoLocationMasterData = async (): Promise<void> => {
       throw new Error('Environment variables GEO_LOCATION_MASTER_DATA_IMPORT_SCRIPT or DATABASE_URL are not set.');
     }
 
-    const command = `${process.cwd()}/${scriptPath} ${dbUrl}`;
-
-    const { stdout, stderr } = await execPromise(command);
+    const { stdout, stderr } = await execFilePromise(seedScriptPath(scriptPath), [dbUrl]);
 
     if (stdout) {
       logger.log(`Shell script output: ${stdout}`);
@@ -471,10 +488,7 @@ const importGeoLocationMasterData = async (): Promise<void> => {
 
 const encryptClientCredential = async (clientCredential: string): Promise<string> => {
   try {
-    const encryptedToken = CryptoJS.AES.encrypt(
-      JSON.stringify(clientCredential),
-      process.env.CRYPTO_PRIVATE_KEY
-    ).toString();
+    const encryptedToken = encryptSecret(JSON.stringify(clientCredential), process.env.CRYPTO_PRIVATE_KEY);
 
     return encryptedToken;
   } catch (error) {
@@ -499,9 +513,11 @@ const updateClientCredential = async (): Promise<void> => {
     const encryptedClientId = await encryptClientCredential(process.env.KEYCLOAK_MANAGEMENT_CLIENT_ID);
     const encryptedClientSecret = await encryptClientCredential(process.env.KEYCLOAK_MANAGEMENT_CLIENT_SECRET);
 
-    const command = `${process.cwd()}/${scriptPath} ${dbUrl} ${encryptedClientId} ${encryptedClientSecret}`;
-
-    const { stdout, stderr } = await execPromise(command);
+    const { stdout, stderr } = await execFilePromise(seedScriptPath(scriptPath), [
+      dbUrl,
+      encryptedClientId,
+      encryptedClientSecret
+    ]);
 
     if (stdout) {
       logger.log(`Shell script output: ${stdout}`);
@@ -528,10 +544,7 @@ export const updateClientId = async (): Promise<void> => {
     return;
   }
   // Encrypt once
-  const newEncryptedClientId = CryptoJS.AES.encrypt(
-    JSON.stringify(KEYCLOAK_MANAGEMENT_CLIENT_ID),
-    CRYPTO_PRIVATE_KEY
-  ).toString();
+  const newEncryptedClientId = encryptSecret(JSON.stringify(KEYCLOAK_MANAGEMENT_CLIENT_ID), CRYPTO_PRIVATE_KEY);
 
   const users = await prisma.user.findMany({
     select: {
@@ -555,8 +568,7 @@ export const updateClientId = async (): Promise<void> => {
       continue;
     }
     try {
-      const bytes = CryptoJS.AES.decrypt(user.clientId, CRYPTO_PRIVATE_KEY);
-      decryptedClientId = JSON.parse(bytes.toString(CryptoJS.enc.Utf8));
+      decryptedClientId = JSON.parse(decryptSecret(user.clientId, CRYPTO_PRIVATE_KEY));
     } catch {
       logger.warn(`⚠️ Could not decrypt clientId for user ${user.id}`);
       continue;
@@ -695,14 +707,14 @@ export async function createKeycloakUser(): Promise<void> {
     throw new Error('Missing environment variable: CRYPTO_PRIVATE_KEY');
   }
 
-  const decryptedPassword = CryptoJS.AES.decrypt(platformAdminData.password, CRYPTO_PRIVATE_KEY);
+  const decryptedPassword = decryptSecret(platformAdminData.password, CRYPTO_PRIVATE_KEY);
   const token = await getKeycloakToken();
   const user = {
     username: cachedConfig.platformEmail,
     email: cachedConfig.platformEmail,
     firstName: cachedConfig.platformName,
     lastName: cachedConfig.platformName,
-    password: decryptedPassword.toString(CryptoJS.enc.Utf8)
+    password: decryptedPassword
   };
   const res = await fetch(`${KEYCLOAK_DOMAIN}admin/realms/${KEYCLOAK_REALM}/users`, {
     method: 'POST',
@@ -757,9 +769,9 @@ export async function createKeycloakUser(): Promise<void> {
     }
     logger.log(`✅ Platform admin found in database`);
 
-    const encClientId = CryptoJS.AES.encrypt(JSON.stringify(ADMIN_KEYCLOAK_ID), CRYPTO_PRIVATE_KEY).toString();
+    const encClientId = encryptSecret(JSON.stringify(ADMIN_KEYCLOAK_ID), CRYPTO_PRIVATE_KEY);
 
-    const encClientSecret = CryptoJS.AES.encrypt(JSON.stringify(ADMIN_KEYCLOAK_SECRET), CRYPTO_PRIVATE_KEY).toString();
+    const encClientSecret = encryptSecret(JSON.stringify(ADMIN_KEYCLOAK_SECRET), CRYPTO_PRIVATE_KEY);
 
     await prisma.user.update({
       where: { email: cachedConfig.platformEmail },

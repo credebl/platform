@@ -48,32 +48,36 @@ const MIN_PATCHED: Record<string, string> = {
   axios: '1.20.0',
   ws: '8.23.0',
   'proxy-addr': '2.0.8',
-  'engine.io': '6.6.12',
+  'engine.io': '6.6.13',
   '@fastify/busboy': '3.2.2',
   multer: '2.4.0',
   qs: '6.16.0',
   handlebars: '4.7.9',
-  'websocket-driver': '0.8.2',
+  'websocket-driver': '0.8.3',
   'fast-uri': '3.1.9',
-  'brace-expansion': '2.1.7',
   moment: '2.31.0',
   'fast-xml-parser': '5.12.1',
   'follow-redirects': '1.16.2',
-  'cross-spawn': '7.1.0',
+  'cross-spawn': '7.1.1',
+  terser: '5.51.3',
   'ip-address': '10.7.1',
   'basic-ftp': '6.2.1',
   '@grpc/grpc-js': '1.14.5',
   'tar-fs': '3.1.3',
-  minimatch: '9.0.7',
   uuid: '11.1.1',
   nodemailer: '10.0.9',
   '@opentelemetry/core': '2.8.0',
   '@nestjs/microservices': '11.2.5'
 };
 
-/** js-yaml is allowed at the patched minimum per major line (4.x and 5.x both ship). */
+/**
+ * Per-major patched minimums where more than one major line is legitimately
+ * present in the lockfile (dev tooling still pulls minimatch 3 / brace-expansion 1).
+ */
 const MIN_PATCHED_MAJORS: Record<string, Record<string, string>> = {
-  'js-yaml': { '4': '4.3.2', '5': '5.4.1' }
+  'js-yaml': { '4': '4.3.2', '5': '5.4.1' },
+  'brace-expansion': { '1': '1.1.22', '2': '2.1.7', '5': '5.0.12' },
+  minimatch: { '3': '3.1.5', '11': '11.0.10' }
 };
 
 /** Packages removed in P0 that must never return (dead code, no fixes upstream). */
@@ -142,7 +146,7 @@ packages:
       'axios@<1.0.0',
       'ws@>=8.0.0 <8.23.0',
       'proxy-addr@<2.0.8',
-      'engine.io@<6.6.12',
+      'engine.io@<6.6.13',
       '@fastify/busboy@<3.2.2',
       'multer@<2.4.0',
       'qs@<6.16.0',
@@ -151,9 +155,12 @@ packages:
       'moment@<2.31.0',
       'fast-xml-parser@<5.12.1',
       'follow-redirects@<1.16.2',
-      'websocket-driver@<0.8.2',
+      'websocket-driver@<0.8.3',
       'fast-uri@<3.1.9',
-      'cross-spawn@<7.1.0',
+      'cross-spawn@<7.1.1',
+      'terser@<5.51.3',
+      'glob@>=9.0.0 <14.0.6',
+      'minimatch@>=7.0.0 <11.0.10',
       'basic-ftp@<6.2.1',
       '@grpc/grpc-js@<1.14.5',
       'uuid@<11.1.1'

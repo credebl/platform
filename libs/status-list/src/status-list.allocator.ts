@@ -245,6 +245,28 @@ export class StatusListAllocatorService {
     return result.count;
   }
 
+  /** Marks only the given (listId, index) credentials of a session as revoked; returns how many rows changed. */
+  async markCredentialAllocationsRevokedByEntries(
+    orgId: string,
+    issuanceSessionId: string,
+    entries: { listId: string; index: number }[]
+  ): Promise<number> {
+    if (!entries?.length) {
+      return 0;
+    }
+    const result = await this.prisma.issued_oid4vc_credentials.updateMany({
+      where: {
+        orgId,
+        issuanceSessionId,
+        revokedAt: null,
+        OR: entries.map(({ listId, index }) => ({ listId, index }))
+      },
+      data: { revokedAt: new Date() }
+    });
+
+    return result.count;
+  }
+
   async release(listId: string, index: number): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const allocation = await tx.status_list_allocation.findUnique({

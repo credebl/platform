@@ -70,7 +70,8 @@ const STATIC_BINDING_METHODS_FOR_LDP_VC = ['did:key', 'did:web'];
 
 // Proof suites an ldp_vc credential can be signed with. A VCDM 1.1 credential gets an Ed25519Signature2018/2020 proof;
 // a VCDM 2.0 credential gets a DataIntegrityProof with the eddsa-jcs-2022 cryptosuite (Ed25519 issuer keys only).
-const STATIC_CREDENTIAL_ALGS_FOR_LDP_VC = ['Ed25519Signature2018', 'Ed25519Signature2020', 'eddsa-jcs-2022', 'EdDSA'];
+// JWS algorithm names such as EdDSA don't apply to ldp_vc, which is secured with an embedded linked data proof.
+const STATIC_CREDENTIAL_ALGS_FOR_LDP_VC = ['Ed25519Signature2018', 'Ed25519Signature2020', 'eddsa-jcs-2022'];
 
 function resolveBindingMethods(template: SdJwtTemplate, defaults: string[]): string[] {
   return template.cryptographicBindingMethods?.length

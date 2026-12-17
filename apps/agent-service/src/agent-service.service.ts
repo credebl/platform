@@ -1766,11 +1766,17 @@ export class AgentServiceService {
     }
   }
 
-  async oidcRevokeCredential(url: string, orgId: string): Promise<object> {
+  /** Without `entries` the agent revokes every credential of the session; with them only those. */
+  async oidcRevokeCredential(
+    url: string,
+    orgId: string,
+    entries?: { listId: string; index: number }[]
+  ): Promise<object> {
     try {
       const getApiKey = await this.getOrgAgentApiKey(orgId);
+      const body = entries?.length ? { entries: entries.map(({ listId, index }) => ({ listId, index })) } : {};
       const data = await this.commonService
-        .httpPost(`${url}`, {}, { headers: { authorization: getApiKey } })
+        .httpPost(`${url}`, body, { headers: { authorization: getApiKey } })
         .then(async (response) => response);
       return data;
     } catch (error) {

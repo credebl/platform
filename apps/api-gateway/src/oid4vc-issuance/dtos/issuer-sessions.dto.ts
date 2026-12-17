@@ -20,7 +20,9 @@ import {
   ValidationArguments,
   Validate,
   IsDate,
-  IsBoolean
+  IsBoolean,
+  ArrayNotEmpty,
+  IsUUID
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -152,6 +154,35 @@ export class ReissueCredentialOfferDto {
   @ValidateNested()
   @Type(() => ValidityInfo)
   validityInfo?: ValidityInfo;
+}
+
+export class StatusListEntryDto {
+  @ApiProperty({
+    example: '8f14e45f-ceea-467a-9a3b-1c2d3e4f5a6b',
+    description: 'Id of the status list holding the credential'
+  })
+  @IsString()
+  @IsUUID()
+  listId: string;
+
+  @ApiProperty({ example: 123, description: 'Index of the credential on the status list' })
+  @IsInt()
+  @Min(0)
+  index: number;
+}
+
+export class RevokeCredentialDto {
+  @ApiPropertyOptional({
+    type: [StatusListEntryDto],
+    description:
+      'The credentials of the session to revoke, by status list entry. Leave out to revoke every credential of the session.'
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ValidateNested({ each: true })
+  @Type(() => StatusListEntryDto)
+  entries?: StatusListEntryDto[];
 }
 
 export class CredentialRequestDto {

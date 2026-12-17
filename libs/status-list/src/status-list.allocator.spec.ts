@@ -114,3 +114,40 @@ describe('StatusListAllocatorService.allocate', () => {
     await expect(service.allocate(ORG, DID, 'mdoc' as StatusListType)).rejects.toThrow('Unknown status list type');
   });
 });
+
+describe('StatusListAllocatorService.markCredentialAllocationsRevokedByEntries', () => {
+  const SESSION = '5b0b5d2e-6a1e-4a3c-9d1b-0f5d8a2b7c11';
+  const LIST = '8f14e45f-ceea-467a-9a3b-1c2d3e4f5a6b';
+
+  it('marks only the given entries of the session that are not revoked yet', async () => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 2 });
+    const service = new StatusListAllocatorService({ issued_oid4vc_credentials: { updateMany } } as never);
+
+    const count = await service.markCredentialAllocationsRevokedByEntries(ORG, SESSION, [
+      { listId: LIST, index: 3 },
+      { listId: LIST, index: 9 }
+    ]);
+
+    expect(count).toBe(2);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: {
+        orgId: ORG,
+        issuanceSessionId: SESSION,
+        revokedAt: null,
+        OR: [
+          { listId: LIST, index: 3 },
+          { listId: LIST, index: 9 }
+        ]
+      },
+      data: { revokedAt: expect.any(Date) }
+    });
+  });
+
+  it('changes nothing for an empty list of entries', async () => {
+    const updateMany = jest.fn();
+    const service = new StatusListAllocatorService({ issued_oid4vc_credentials: { updateMany } } as never);
+
+    expect(await service.markCredentialAllocationsRevokedByEntries(ORG, SESSION, [])).toBe(0);
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+});

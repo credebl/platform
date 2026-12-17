@@ -78,6 +78,18 @@ describe('issuer-level default binding methods', () => {
   });
 });
 
+describe('ldp_vc credential_signing_alg_values_supported', () => {
+  it('advertises the eddsa-jcs-2022 Data Integrity cryptosuite next to the Ed25519 signature suites', () => {
+    const [config] = Object.values(buildLdpVcCredentialConfig('Test', baseTemplate));
+    expect(config.credential_signing_alg_values_supported).toEqual([
+      'Ed25519Signature2018',
+      'Ed25519Signature2020',
+      'eddsa-jcs-2022',
+      'EdDSA'
+    ]);
+  });
+});
+
 describe('proof_signing_alg_values_supported', () => {
   function proofAlgs(config: Record<string, unknown>): unknown {
     const [entry] = Object.values(config) as {

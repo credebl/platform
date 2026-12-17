@@ -79,6 +79,7 @@ import { ErrorHandler } from '@credebl/common';
 import {
   buildStatusListAllocations,
   StatusListEntry,
+  agentRevokedEntries,
   statusListUriFor,
   withStatusListAllocations
 } from '../libs/helpers/status-list-allocations';
@@ -1117,6 +1118,8 @@ export class Oid4vcIssuanceService {
   /**
    * Revokes the credentials of an issuance session: all of them, or with `entries` only those at the given
    * (listId, index). Every entry must belong to the session; entries already revoked are skipped.
+   * Fails closed: an empty `entries` list is rejected rather than read as "revoke all", and the agent must
+   * report exactly the entries it revoked.
    */
   async revokeCredential(
     issuanceSessionId: string,
@@ -1137,8 +1140,13 @@ export class Oid4vcIssuanceService {
       const keyOf = ({ listId, index }: StatusListEntry): string => `${listId}#${index}`;
       const allocationsByKey = new Map(allocations.map((allocation) => [keyOf(allocation), allocation]));
 
+      const selective = entries !== undefined && null !== entries;
+      if (selective && (!Array.isArray(entries) || 0 === entries.length)) {
+        throw new BadRequestException('entries must be a non-empty array; leave it out to revoke the whole session.');
+      }
+
       let selected = allocations;
-      if (entries?.length) {
+      if (selective) {
         const unique = [...new Map(entries.map((entry) => [keyOf(entry), toEntry(entry)])).values()];
         const unknown = unique.filter((entry) => !allocationsByKey.has(keyOf(entry)));
         if (0 < unknown.length) {
@@ -1154,7 +1162,7 @@ export class Oid4vcIssuanceService {
       const revoked = selected.filter((allocation) => !allocation.revokedAt).map(toEntry);
       const alreadyRevoked = selected.filter((allocation) => allocation.revokedAt).map(toEntry);
 
-      if (entries?.length && 0 === revoked.length) {
+      if (selective && 0 === revoked.length) {
         return { revoked, alreadyRevoked };
       }
 
@@ -1165,8 +1173,33 @@ export class Oid4vcIssuanceService {
       );
       const pattern = { cmd: 'agent-service-oid4vc-revoke-credential' };
 
-      if (entries?.length) {
-        await this.natsCall(pattern, { url, orgId, entries: revoked });
+      if (selective) {
+        const { response } = await this.natsCall(pattern, { url, orgId, entries: revoked });
+        const reported = agentRevokedEntries(response);
+        const unexpected = reported?.filter((entry) => !revoked.some((wanted) => keyOf(wanted) === keyOf(entry)));
+        if (!reported || 0 < unexpected.length) {
+          // The agent did not honour the selection (an agent without selective revoke flips every bit of the
+          // session). Record what it did, then fail loudly instead of reporting a selective revoke.
+          if (!reported) {
+            await this.statusListAllocatorService.markCredentialAllocationsRevoked(orgId, issuanceSessionId);
+          } else {
+            await this.statusListAllocatorService.markCredentialAllocationsRevokedByEntries(
+              orgId,
+              issuanceSessionId,
+              reported
+            );
+          }
+          this.logger.error(
+            `[revokeCredential] - agent revoked more than the selected entries of session ${issuanceSessionId}`
+          );
+          throw new InternalServerErrorException(
+            !reported
+              ? `The agent did not report a selective revoke for issuance session ${issuanceSessionId}; it may have revoked every credential of the session.`
+              : `The agent revoked entries that were not selected in issuance session ${issuanceSessionId}: ${unexpected
+                  .map(keyOf)
+                  .join(', ')}`
+          );
+        }
         await this.statusListAllocatorService.markCredentialAllocationsRevokedByEntries(
           orgId,
           issuanceSessionId,

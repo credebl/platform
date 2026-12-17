@@ -34,4 +34,10 @@ describe('AgentServiceService.oidcRevokeCredential', () => {
 
     expect(commonService.httpPost).toHaveBeenCalledWith(url, { entries }, { headers: { authorization: 'key' } });
   });
+
+  it('rejects an empty list of entries instead of revoking the whole session', async () => {
+    await expect(service.oidcRevokeCredential(url, 'org-1', [])).rejects.toMatchObject({ status: 400 });
+
+    expect(commonService.httpPost).not.toHaveBeenCalled();
+  });
 });

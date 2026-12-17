@@ -72,6 +72,7 @@ describe('Oid4vcIssuanceController — revoke credentials of a session', () => {
 
   it.each([
     ['an empty list', { entries: [] }],
+    ['more than 100 entries', { entries: Array.from({ length: 101 }, (_, index) => ({ listId, index })) }],
     ['a list id that is not a uuid', { entries: [{ listId: 'list-1', index: 1 }] }],
     ['a negative index', { entries: [{ listId, index: -1 }] }],
     ['an index that is not an integer', { entries: [{ listId, index: 1.5 }] }],

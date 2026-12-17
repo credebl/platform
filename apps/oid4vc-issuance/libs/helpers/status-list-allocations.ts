@@ -56,3 +56,32 @@ export function withStatusListAllocations<T>(response: T, allocations: StatusLis
   }
   return { ...response, statusListAllocations: allocations };
 }
+
+function safeJsonParse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The entries an agent reports in its revoke response (`{ revoked: [{ listId, index, ... }] }`), or undefined
+ * when the response has no such list: an agent without selective revoke answers with a message only.
+ */
+export function agentRevokedEntries(response: unknown): StatusListEntry[] | undefined {
+  const body = 'string' === typeof response ? safeJsonParse(response) : response;
+  const revoked = (body as { revoked?: unknown } | null | undefined)?.revoked;
+  if (!Array.isArray(revoked)) {
+    return undefined;
+  }
+  const entries: StatusListEntry[] = [];
+  for (const item of revoked) {
+    const { listId, index } = (item ?? {}) as { listId?: unknown; index?: unknown };
+    if ('string' !== typeof listId || !Number.isInteger(index)) {
+      return undefined;
+    }
+    entries.push({ listId, index: index as number });
+  }
+  return entries;
+}

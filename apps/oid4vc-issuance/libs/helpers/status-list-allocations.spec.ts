@@ -1,4 +1,4 @@
-import { buildStatusListAllocations, withStatusListAllocations } from './status-list-allocations';
+import { agentRevokedEntries, buildStatusListAllocations, withStatusListAllocations } from './status-list-allocations';
 
 describe('status list allocations of an offer', () => {
   const host = process.env.STATUS_LIST_HOST;
@@ -49,5 +49,29 @@ describe('status list allocations of an offer', () => {
 
     expect('string' === typeof result).toBe(true);
     expect(JSON.parse(result)).toEqual({ id: 'session-1', statusListAllocations: [] });
+  });
+});
+
+describe('entries an agent reports as revoked', () => {
+  const listId = '8f14e45f-ceea-467a-9a3b-1c2d3e4f5a6b';
+
+  it('reads listId and index of each reported entry, from an object or a JSON string', () => {
+    const body = {
+      message: 'ok',
+      revoked: [{ credentialSupportedId: 'ldp', listId, index: 4, mechanism: 'bitstring' }]
+    };
+
+    expect(agentRevokedEntries(body)).toEqual([{ listId, index: 4 }]);
+    expect(agentRevokedEntries(JSON.stringify(body))).toEqual([{ listId, index: 4 }]);
+  });
+
+  it.each([
+    ['an agent without selective revoke', { message: 'Credentials in session revoked successfully' }],
+    ['an empty response', ''],
+    ['text that is not JSON', 'revoked'],
+    ['no response', undefined],
+    ['a malformed entry', { revoked: [{ listId, index: '4' }] }]
+  ])('reports nothing for %s', (_, response) => {
+    expect(agentRevokedEntries(response)).toBeUndefined();
   });
 });

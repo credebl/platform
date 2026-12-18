@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { CommonConstants } from './common.constant';
+import { sendWithMailkube } from './mailkube-helper-file';
 import { EmailDto } from './dtos/email.dto';
 import { sendWithResend } from './resend-helper-file';
 import { sendWithSMTP } from './smtp-helper-file';
@@ -23,6 +24,9 @@ export class EmailService {
           break;
         case CommonConstants.RESEND_EMAIL_PROVIDER:
           result = await sendWithResend(emailDto);
+          break;
+        case CommonConstants.MAILKUBE_EMAIL_PROVIDER:
+          result = await sendWithMailkube(emailDto);
           break;
         case CommonConstants.SMTP_EMAIL_PROVIDER:
           result = await sendWithSMTP(emailDto);

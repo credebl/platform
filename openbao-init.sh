@@ -147,6 +147,9 @@ kv_put() {
 kv_put secret/credebl_resend_api_key \
   $( [[ -n "${RESEND_API_KEY:-}" ]] && printf 'RESEND_API_KEY=%s' "$RESEND_API_KEY" )
 
+kv_put secret/credebl_mailkube_api_key \
+  $( [[ -n "${MAILKUBE_API_KEY:-}" ]] && printf 'MAILKUBE_API_KEY=%s' "$MAILKUBE_API_KEY" )
+
 kv_put secret/credebl_sendgrid_api_key \
   $( [[ -n "${SENDGRID_API_KEY:-}" ]] && printf 'SENDGRID_API_KEY=%s' "$SENDGRID_API_KEY" )
 

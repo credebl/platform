@@ -53,6 +53,7 @@ describe('fetchSecrets', () => {
 
   it.each([
     CommonConstants.RESEND_API_KEY as string,
+    CommonConstants.MAILKUBE_API_KEY as string,
     CommonConstants.SMTP_CONFIG as string,
     CommonConstants.SENDGRID_API_KEY as string,
     CommonConstants.AWS_KEY as string

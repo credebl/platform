@@ -19,6 +19,7 @@ export class OpenBaoProvider implements SecretProvider {
 
   private readonly secretPathMap: Record<string, string> = {
     [CommonConstants.RESEND_API_KEY]: 'secret/data/credebl_resend_api_key',
+    [CommonConstants.MAILKUBE_API_KEY]: 'secret/data/credebl_mailkube_api_key',
     [CommonConstants.SMTP_CONFIG]: 'secret/data/credebl_smtp_config',
     [CommonConstants.SENDGRID_API_KEY]: 'secret/data/credebl_sendgrid_api_key',
     [CommonConstants.AWS_KEY]: 'secret/data/credebl_aws_keys'

@@ -33,19 +33,19 @@ async function bootstrap(): Promise<void> {
   await app.listen();
   startMicroserviceHealth(app, CommonConstants.USER_SERVICE, natsOptions, { keycloak: true });
   logger.log('User Microservice is listening to NATS ');
-  const supportedProviders = ['sendgrid', 'resend', 'smtp'] as const;
+  const supportedProviders = ['sendgrid', 'resend', 'smtp', 'mailkube'] as const;
   type EmailProvider = (typeof supportedProviders)[number];
   const provider = process.env.EMAIL_PROVIDER?.toLowerCase();
 
   if (!provider) {
     Logger.warn(
       `Email service is disabled because EMAIL_PROVIDER is not set. ` +
-        `Configure EMAIL_PROVIDER (sendgrid, resend, or smtp) to enable sending emails.`
+        `Configure EMAIL_PROVIDER (sendgrid, resend, smtp, or mailkube) to enable sending emails.`
     );
   } else if (!supportedProviders.includes(provider as EmailProvider)) {
     Logger.warn(
       `Unknown EMAIL_PROVIDER value "${process.env.EMAIL_PROVIDER}". ` +
-        `Supported providers are: sendgrid, resend, smtp. ` +
+        `Supported providers are: sendgrid, resend, smtp, mailkube. ` +
         `Email service will be disabled.`
     );
   } else {

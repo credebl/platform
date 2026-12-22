@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { RateLimiterGuard, RateLimiterModule } from 'nestjs-rate-limiter';
+import { RateLimiterModule } from 'nestjs-rate-limiter';
 
 import { getRateLimitPerSecond } from './rate-limit.config';
+import { RateLimiterGuard } from './rate-limiter.guard';
 
 const rateLimitPerSecond = getRateLimitPerSecond();
 

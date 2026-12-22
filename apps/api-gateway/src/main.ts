@@ -27,6 +27,7 @@ import { UpdatableValidationPipe } from '@credebl/common/custom-overrideable-val
 import * as useragent from 'express-useragent';
 import { EcosystemSwaggerFilter } from './authz/guards/ecosystem-swagger.filter';
 import { loadConfigSecrets } from '@credebl/config/secret-storage/secrets-loader';
+import { configureTrustProxy } from './trust-proxy.config';
 
 dotenv.config();
 
@@ -62,6 +63,7 @@ async function bootstrap(): Promise<void> {
 
   const expressApp = app.getHttpAdapter().getInstance();
   expressApp.set('x-powered-by', false);
+  configureTrustProxy(expressApp);
   app.use(express.json({ limit: '100mb' }));
   app.use(express.urlencoded({ limit: '100mb', extended: true }));
   app.use(cookieParser());

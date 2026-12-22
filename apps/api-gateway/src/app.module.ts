@@ -29,6 +29,7 @@ import { Oid4vpModule } from './oid4vc-verification/oid4vc-verification.module';
 import { OrganizationModule } from './organization/organization.module';
 import { ConfigModule as PlatformConfig } from '@credebl/config/config.module';
 import { PlatformModule } from './platform/platform.module';
+import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { RevocationController } from './revocation/revocation.controller';
 import { RevocationModule } from './revocation/revocation.module';
 import { SchemaModule } from './schema/schema.module';
@@ -44,6 +45,7 @@ import { shouldLoadOidcModules } from '@credebl/common/common.utils';
 @Module({
   imports: [
     ConfigModule.forRoot(),
+    RateLimitModule,
     ContextModule,
     PlatformConfig,
     LoggerModule,

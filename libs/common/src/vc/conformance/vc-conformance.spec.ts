@@ -104,14 +104,25 @@ describe('B. platform issuance paths produce conformant credentials', () => {
     });
 
     it('accepts validFrom/validUntil input and emits them as the version requires', () => {
-      const input = { schemaLedgerId: SCHEMA_URL, issuer: ORG_DID, credentialSubject: { a: 'b' }, validFrom: '2026-01-01T00:00:00Z', validUntil: '2027-01-01T00:00:00Z' };
+      const input = {
+        schemaLedgerId: SCHEMA_URL,
+        issuer: ORG_DID,
+        credentialSubject: { a: 'b' },
+        validFrom: '2026-01-01T00:00:00Z',
+        validUntil: '2027-01-01T00:00:00Z'
+      };
 
       expect(checkVcdm2(mapCredentialForVersion({ ...input, version: 'v2' }))).toEqual([]);
       expect(checkVcdm11(mapCredentialForVersion({ ...input, version: 'v1.1' }))).toEqual([]);
     });
 
     it('wraps a string issuer into an object for v2 only', () => {
-      const base = { schemaLedgerId: SCHEMA_URL, issuer: ORG_DID, credentialSubject: { a: 'b' }, issuanceDate: '2026-01-01T00:00:00Z' };
+      const base = {
+        schemaLedgerId: SCHEMA_URL,
+        issuer: ORG_DID,
+        credentialSubject: { a: 'b' },
+        issuanceDate: '2026-01-01T00:00:00Z'
+      };
 
       expect(mapCredentialForVersion({ ...base, version: 'v2' }).issuer).toEqual({ id: ORG_DID });
       expect(mapCredentialForVersion({ ...base, version: 'v1.1' }).issuer).toBe(ORG_DID);
@@ -141,7 +152,13 @@ describe('B. platform issuance paths produce conformant credentials', () => {
 
     it('defaults to VC 1.1 when no version is given', () => {
       const payload = createOobJsonldIssuancePayload(
-        { schemaName: 'Degree', schemaLedgerId: SCHEMA_URL, orgDid: ORG_DID, orgId: 'o', credentialData: { email_identifier: 'a@b.c' } },
+        {
+          schemaName: 'Degree',
+          schemaLedgerId: SCHEMA_URL,
+          orgDid: ORG_DID,
+          orgId: 'o',
+          credentialData: { email_identifier: 'a@b.c' }
+        },
         prettyVc
       );
       expect(checkVcdm11(payload.credentialOffer[0].credential as Record<string, unknown>)).toEqual([]);
@@ -150,10 +167,24 @@ describe('B. platform issuance paths produce conformant credentials', () => {
 
   describe('validateAndUpdateIssuanceDates (re-used offers)', () => {
     const now = new Date('2026-06-15T12:00:00.000Z');
-    const stale = { '@context': [VC_CONTEXT_V1, SCHEMA_URL], type: ['VerifiableCredential'], issuer: ORG_DID, issuanceDate: '2026-01-01T00:00:00.000Z', credentialSubject: { a: 'b' } };
+    const stale = {
+      '@context': [VC_CONTEXT_V1, SCHEMA_URL],
+      type: ['VerifiableCredential'],
+      issuer: ORG_DID,
+      issuanceDate: '2026-01-01T00:00:00.000Z',
+      credentialSubject: { a: 'b' }
+    };
 
     it.each(['v1.1', 'v2'] as VCVersion[])('keeps a conformant %s shape after refresh', (version) => {
-      const input = 'v2' === version ? { ...stale, '@context': [VC_CONTEXT_V2, SCHEMA_URL], issuanceDate: undefined, validFrom: stale.issuanceDate } : stale;
+      const input =
+        'v2' === version
+          ? {
+              ...stale,
+              '@context': [VC_CONTEXT_V2, SCHEMA_URL],
+              issuanceDate: undefined,
+              validFrom: stale.issuanceDate
+            }
+          : stale;
       const refreshed = withRefreshedValidityDates(JSON.parse(JSON.stringify(input)), version, now);
 
       expect(checkForVersion(version, refreshed)).toEqual([]);
@@ -175,7 +206,8 @@ describe('B. platform issuance paths produce conformant credentials', () => {
   });
 
   describe('OID4VC offers (jwt_vc_json-ld and ldp_vc)', () => {
-    const template = (format: CredentialFormat, vcVersion?: VCVersion): credential_templates => ({
+    const template = (format: CredentialFormat, vcVersion?: VCVersion): credential_templates =>
+      ({
         id: 'template-1',
         name: 'Employee',
         format,
@@ -187,7 +219,8 @@ describe('B. platform issuance paths produce conformant credentials', () => {
         }
       }) as unknown as credential_templates;
 
-    const offer = (t: credential_templates, extra: Record<string, unknown> = {}): Record<string, unknown> => buildCredentialOfferPayload(
+    const offer = (t: credential_templates, extra: Record<string, unknown> = {}): Record<string, unknown> =>
+      buildCredentialOfferPayload(
         { authorizationType: 'noAuth', credentials: [{ templateId: t.id, payload: { name: 'Alice' }, ...extra }] },
         [t],
         { publicId: 'issuer' },
@@ -237,21 +270,26 @@ describe('B. platform issuance paths produce conformant credentials', () => {
     });
 
     it('advertises only the Data Integrity cryptosuite for ldp_vc v2', () => {
-      expect(first(buildLdpVcCredentialConfig('T', v2)).credential_signing_alg_values_supported).toEqual(['eddsa-jcs-2022']);
+      expect(first(buildLdpVcCredentialConfig('T', v2)).credential_signing_alg_values_supported).toEqual([
+        'eddsa-jcs-2022'
+      ]);
     });
 
-    it('keeps the legacy algorithms for ldp_vc v1.1', () => {
+    it('advertises the Ed25519 signature suites for ldp_vc v1.1', () => {
       expect(first(buildLdpVcCredentialConfig('T', v11)).credential_signing_alg_values_supported).toEqual([
         'Ed25519Signature2018',
-        'Ed25519Signature2020',
-        'EdDSA'
+        'Ed25519Signature2020'
       ]);
     });
   });
 
   describe('w3cSchemaBuilder', () => {
     const attributes = [{ attributeName: 'name', schemaDataType: 'string', displayName: 'Name', isRequired: true }];
-    type Built = { required: string[]; properties: Record<string, unknown>; $defs: { context: { prefixItems: { const: string }[] } } };
+    type Built = {
+      required: string[];
+      properties: Record<string, unknown>;
+      $defs: { context: { prefixItems: { const: string }[] } };
+    };
 
     it.each([
       ['v1.1', ['@context', 'issuer', 'issuanceDate', 'type', 'credentialSubject'], VC_CONTEXT_V1],
@@ -268,11 +306,17 @@ describe('B. platform issuance paths produce conformant credentials', () => {
 // -- Part C: known gaps (PR #1799 review). `it.failing` passes while the gap exists. -------------
 
 describe('C. known gaps in version validation (flip to `it` when fixed)', () => {
-  const v2 = (extra: Record<string, unknown>): Record<string, unknown> => ({ '@context': [VC_CONTEXT_V2], validFrom: '2026-01-01T00:00:00Z', ...extra });
+  const v2 = (extra: Record<string, unknown>): Record<string, unknown> => ({
+    '@context': [VC_CONTEXT_V2],
+    validFrom: '2026-01-01T00:00:00Z',
+    ...extra
+  });
 
   // S1: the base context must be the first item and must not be mixed with the other version's
   it('S1 rejects a v2 credential whose base context is not first', () => {
-    expect(getCredentialVersionProblems(v2({ '@context': ['https://example.org/x', VC_CONTEXT_V2] }), 'v2')).not.toEqual([]);
+    expect(
+      getCredentialVersionProblems(v2({ '@context': ['https://example.org/x', VC_CONTEXT_V2] }), 'v2')
+    ).not.toEqual([]);
   });
 
   it('S1 rejects mixed 1.1 and 2.0 base contexts', () => {
@@ -288,7 +332,10 @@ describe('C. known gaps in version validation (flip to `it` when fixed)', () => 
 
   // S3: validFrom is a business date, not an issue time
   it('S3 keeps a past validFrom when refreshing a v2 credential', () => {
-    const refreshed = withRefreshedValidityDates({ '@context': [VC_CONTEXT_V2], validFrom: '2020-01-01T00:00:00Z' }, 'v2');
+    const refreshed = withRefreshedValidityDates(
+      { '@context': [VC_CONTEXT_V2], validFrom: '2020-01-01T00:00:00Z' },
+      'v2'
+    );
 
     expect(refreshed.validFrom).toBe('2020-01-01T00:00:00Z');
   });
@@ -296,7 +343,12 @@ describe('C. known gaps in version validation (flip to `it` when fixed)', () => 
   // S4: VC 1.1 must not carry VC 2.0 validity fields
   it('S4 rejects validFrom and validUntil on a v1.1 credential', () => {
     const problems = getCredentialVersionProblems(
-      { '@context': [VC_CONTEXT_V1], issuanceDate: '2026-01-01T00:00:00Z', validFrom: '2026-01-01T00:00:00Z', validUntil: '2027-01-01T00:00:00Z' },
+      {
+        '@context': [VC_CONTEXT_V1],
+        issuanceDate: '2026-01-01T00:00:00Z',
+        validFrom: '2026-01-01T00:00:00Z',
+        validUntil: '2027-01-01T00:00:00Z'
+      },
       'v1.1'
     );
 

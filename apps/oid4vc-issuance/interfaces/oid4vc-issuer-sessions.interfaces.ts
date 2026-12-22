@@ -1,4 +1,4 @@
-import { OpenId4VcIssuanceSessionState } from '@credebl/enum/enum';
+import { OpenId4VcIssuanceSessionState, Vcdm2LdpProofType } from '@credebl/enum/enum';
 import { VCVersion } from '@credebl/common/vc';
 
 /* ---------------------------------------------------------
@@ -52,6 +52,7 @@ export interface CredentialRequest {
   version?: VCVersion;
 
   credentialVersion?: 'v1.0' | 'v2.0';
+  proofType?: Vcdm2LdpProofType;
 }
 
 export interface CreateOidcCredentialOffer {

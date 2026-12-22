@@ -23,8 +23,10 @@ import {
   IsBoolean,
   ArrayNotEmpty,
   ArrayMaxSize,
-  IsUUID
+  IsUUID,
+  IsEnum
 } from 'class-validator';
+import { Vcdm2LdpProofType } from '@credebl/enum/enum';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { VCVersion, SUPPORTED_VC_VERSIONS } from '@credebl/common/vc';
 import { Type } from 'class-transformer';
@@ -229,6 +231,15 @@ export class CredentialRequestDto {
   @IsOptional()
   @IsIn(['v1.0', 'v2.0'], { message: 'credentialVersion must be v1.0 or v2.0' })
   credentialVersion?: 'v1.0' | 'v2.0';
+
+  @ApiPropertyOptional({
+    enum: Vcdm2LdpProofType,
+    description:
+      'Proof of this credential when it is a VCDM 2.0 ldp_vc (template vcVersion v2, or offer credentialVersion v2.0). Overrides the proofType of the template; without either the agent uses eddsa-jcs-2022'
+  })
+  @IsOptional()
+  @IsEnum(Vcdm2LdpProofType)
+  proofType?: Vcdm2LdpProofType;
 }
 
 export class CreateOidcCredentialOfferDto {
@@ -350,6 +361,15 @@ export class CredentialDto {
     message: 'format must be either "mso_mdoc", "vc+sd-jwt", "jwt_vc_json-ld" or "ldp_vc"'
   })
   format: string;
+
+  @ApiPropertyOptional({
+    enum: Vcdm2LdpProofType,
+    description:
+      'Proof of a VCDM 2.0 ldp_vc credential (offer credentialVersion v2.0, or a payload with the credentials/v2 context); the agent uses eddsa-jcs-2022 when it is left out'
+  })
+  @IsOptional()
+  @IsEnum(Vcdm2LdpProofType)
+  proofType?: Vcdm2LdpProofType;
 
   @ApiProperty({
     description: 'Credential payload (namespace data, validity info, etc.)',

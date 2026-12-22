@@ -109,8 +109,16 @@ describe('ldp_vc VCDM version', () => {
     );
   });
 
-  it('keeps the Ed25519 signature suites for v1.1 templates', () => {
+  it.each(['eddsa-jcs-2022', 'Ed25519Signature2018', 'Ed25519Signature2020'])(
+    'advertises the proofType %s chosen on a v2 template',
+    (proofType) => {
+      const config = buildLdpVcCredentialConfig('Test', { ...baseTemplate, vcVersion: 'v2', proofType } as never);
+      expect(signingAlgs(config)).toEqual([proofType]);
+    }
+  );
+
+  it('advertises the Ed25519 signature suites, and no JWS algorithm, for v1.1 templates', () => {
     const config = buildLdpVcCredentialConfig('Test', { ...baseTemplate, vcVersion: 'v1.1' } as never);
-    expect(signingAlgs(config)).toEqual(['Ed25519Signature2018', 'Ed25519Signature2020', 'EdDSA']);
+    expect(signingAlgs(config)).toEqual(['Ed25519Signature2018', 'Ed25519Signature2020']);
   });
 });

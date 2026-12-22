@@ -1,5 +1,5 @@
 import { Prisma, SignerOption } from '@prisma/client';
-import { AttributeType, CredentialFormat } from '@credebl/enum/enum';
+import { AttributeType, CredentialFormat, Vcdm2LdpProofType } from '@credebl/enum/enum';
 import { VCVersion } from '@credebl/common/vc';
 export interface SdJwtTemplate {
   vct: string;
@@ -7,6 +7,8 @@ export interface SdJwtTemplate {
   context?: string[];
   vcVersion?: VCVersion;
   cryptographicBindingMethods?: string[];
+  /** ldp_vc only: proof of VCDM 2.0 credentials offered from the template */
+  proofType?: Vcdm2LdpProofType;
   attributes: CredentialAttribute[];
 }
 

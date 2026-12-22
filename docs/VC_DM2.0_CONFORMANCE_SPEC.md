@@ -11,7 +11,7 @@ Credential envelopes are strict: a credential issued as `v2` contains only VCDM 
 | Channel | `v1` / `v1.1` | `v2` |
 |---|---|---|
 | OID4VC `jwt_vc_json-ld` (template `vcVersion: "v2"`) | ✅ VC-JWT (`typ: JWT`, `vc` claim) | ✅ VC-JOSE-COSE (`typ: vc+jwt`), requires agent-controller with the `vc+jwt` signing support |
-| OID4VC `ldp_vc` | ✅ | ✅ issued as a Data Integrity credential (`di_vc`, `eddsa-jcs-2022`); needs an agent-controller with the VCDM 2.0 patch |
+| OID4VC `ldp_vc` | ✅ | ✅ issued with a Data Integrity proof (`di_vc`, `eddsa-jcs-2022`) by default, or `Ed25519Signature2018`/`Ed25519Signature2020` when `proofType` asks for it; needs an agent-controller with the VCDM 2.0 patch |
 | DIDComm JSON-LD create-offer / out-of-band / bulk e-mail | ✅ | ❌ the offer is sent, but the agent fails when the holder's request arrives (Credo's JSON-LD issuer only accepts the v1 credential model) |
 | Agent `credential/sign` and `credential/verify` (JSON-LD) | ✅ | ❌ Credo's JSON-LD credential model is v1 only |
 
@@ -110,6 +110,7 @@ Duplicate VC constant files and duplicate `VCVersion` definitions in the enum li
 - `CredentialRequestDto` accepts an optional `version` guard with no default, validated against the template version in the issuance app
 
 **OID4VC Template DTOs:** `apps/api-gateway/src/oid4vc-issuance/dtos/oid4vc-issuer-template.dto.ts`
+- `SdJwtTemplateDto.proofType` (optional, `eddsa-jcs-2022` | `Ed25519Signature2018` | `Ed25519Signature2020`, `ldp_vc` only) selects the proof of the template's VCDM 2.0 credentials; `proofType` on an offered credential overrides it
 - `SdJwtTemplateDto.vcVersion` (optional, `v1` | `v1.1` | `v2`) selects the VC data model of `jwt_vc_json-ld` and `ldp_vc` templates
 
 ### 5. OID4VC Issuance
@@ -117,7 +118,7 @@ Duplicate VC constant files and duplicate `VCVersion` definitions in the enum li
 **Template Version:** `apps/oid4vc-issuance/libs/helpers/template-version.ts`
 - `applyTemplateVcVersion()` stores `vcVersion` on JSON-LD templates and sets the matching `context` (`[base context, schemaUrl]`, or only the base context when there is no `schemaUrl`)
 - New templates default to `v1.1`; an update without `vcVersion` keeps the stored version
-- `v2` is accepted for `ldp_vc` templates (the issuer metadata then advertises `credential_signing_alg_values_supported: ["eddsa-jcs-2022"]`), and `vcVersion` is rejected for `dc+sd-jwt` and `mso_mdoc` templates
+- `v2` is accepted for `ldp_vc` templates (the issuer metadata then advertises the template's `proofType` in `credential_signing_alg_values_supported`, by default `["eddsa-jcs-2022"]`), and `vcVersion` is rejected for `dc+sd-jwt` and `mso_mdoc` templates
 - `getTemplateVcVersion()` (`libs/common/src/vc/vc.ts`) resolves the version of stored templates: `vcVersion`, else the version implied by the context, else `v1.1`
 
 **Credential Sessions Builder:** `apps/oid4vc-issuance/libs/helpers/credential-sessions.builder.ts`

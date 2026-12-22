@@ -10,7 +10,7 @@ import {
   MdocTemplate,
   SdJwtTemplate
 } from 'apps/oid4vc-issuance/interfaces/oid4vc-template.interfaces';
-import { CredentialFormat } from '@credebl/enum/enum';
+import { CredentialFormat, Vcdm2LdpProofType } from '@credebl/enum/enum';
 import { buildCredentialContext, contextUrlsOnly, getTemplateVcVersion } from '@credebl/common/vc';
 
 type AttributeDisplay = { name: string; locale: string };
@@ -350,6 +350,17 @@ export function buildJwtVcJsonLdCredentialConfig(
   };
 }
 
+/**
+ * Proofs the credentials of an ldp_vc template are signed with. VCDM 1.1 gets Ed25519Signature2018 or 2020, depending on
+ * the issuer key; VCDM 2.0 the template's proofType, by default a Data Integrity proof with eddsa-jcs-2022. JWS algorithm
+ * names such as EdDSA don't apply to ldp_vc, which is secured with an embedded proof.
+ */
+function getLdpVcSigningAlgs(template: SdJwtTemplate): string[] {
+  return 'v2' === getTemplateVcVersion(template)
+    ? [template.proofType ?? Vcdm2LdpProofType.EddsaJcs2022]
+    : [Vcdm2LdpProofType.Ed25519Signature2018, Vcdm2LdpProofType.Ed25519Signature2020];
+}
+
 export function buildLdpVcCredentialConfig(name: string, template: SdJwtTemplate): Record<string, CredentialConfig> {
   const formatSuffix = 'ldp-vc';
 
@@ -371,11 +382,7 @@ export function buildLdpVcCredentialConfig(name: string, template: SdJwtTemplate
       format: CredentialFormat.LdpVc,
       scope: credentialScope,
       vct: template.vct,
-      // VCDM 2.0 JSON-LD credentials are secured with a Data Integrity proof (`di_vc`) using the eddsa-jcs-2022 cryptosuite
-      credential_signing_alg_values_supported:
-        'v2' === getTemplateVcVersion(template)
-          ? ['eddsa-jcs-2022']
-          : ['Ed25519Signature2018', 'Ed25519Signature2020', 'EdDSA'],
+      credential_signing_alg_values_supported: getLdpVcSigningAlgs(template),
       cryptographic_binding_methods_supported: resolveBindingMethods(template, STATIC_BINDING_METHODS_FOR_LDP_VC),
       proof_types_supported: {
         jwt: {

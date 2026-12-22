@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { Application, Request } from 'express';
 import { isIP } from 'node:net';
 
-const NAMED_RANGES = ['loopback', 'linklocal', 'uniquelocal'];
+const NAMED_RANGES = new Set(['loopback', 'linklocal', 'uniquelocal']);
 
 // A hop count longer than the real proxy chain lets a client choose its own address, so a very large one is as unsafe as `true`.
 const MAX_HOPS = 10;
@@ -17,7 +17,7 @@ function parseTrustProxy(value: string): number | string[] {
   }
   const entries = value.split(',').map((entry) => entry.trim());
   // Express reads a bare number in a list as an IPv4 address, so check the address part here. It checks the prefix length.
-  const invalid = entries.find((entry) => !NAMED_RANGES.includes(entry) && !isIP(entry.split('/')[0]));
+  const invalid = entries.find((entry) => !NAMED_RANGES.has(entry) && !isIP(entry.split('/')[0]));
   if (invalid !== undefined) {
     throw new Error(`Invalid entry: '${invalid}'`);
   }

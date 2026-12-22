@@ -5,6 +5,13 @@ import { join } from 'node:path';
 
 import { DEFAULT_RATE_LIMIT_PER_SECOND, getRateLimitPerSecond } from './rate-limit.config';
 
+// The real limiter with a longer window, so the exact counts do not depend on how fast the machine is.
+jest.mock('nestjs-rate-limiter', () => {
+  const actual = jest.requireActual('nestjs-rate-limiter');
+  const register = (options: object): unknown => actual.RateLimiterModule.register({ ...options, duration: 60 });
+  return { ...actual, RateLimiterModule: { register } };
+});
+
 describe('getRateLimitPerSecond', () => {
   beforeEach(() => jest.spyOn(Logger, 'warn').mockImplementation(() => undefined));
   afterEach(() => jest.restoreAllMocks());

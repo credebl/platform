@@ -12,8 +12,8 @@ function getIpv6Key(ip?: string): string | undefined {
     return undefined;
   }
   const [head, tail] = address.split('::').map((part) => (part ? part.split(':') : []));
-  const zeros = tail ? Array(8 - head.length - tail.length).fill('0') : [];
-  const groups = [...head, ...zeros, ...(tail ?? [])].map((group) => parseInt(group, 16));
+  const zeros = tail ? Array.from({ length: 8 - head.length - tail.length }, () => '0') : [];
+  const groups = [...head, ...zeros, ...(tail ?? [])].map((group) => Number.parseInt(group, 16));
 
   if (groups.slice(0, 5).every((group) => 0 === group) && 0xffff === groups[5]) {
     return groups

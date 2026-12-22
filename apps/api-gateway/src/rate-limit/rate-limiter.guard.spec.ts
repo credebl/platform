@@ -6,7 +6,16 @@ import { configureTrustProxy } from '../trust-proxy.config';
 
 const LIMIT = 50;
 
+// The real limiter with a longer window, so the exact counts do not depend on how fast the machine is.
+jest.mock('nestjs-rate-limiter', () => {
+  const actual = jest.requireActual('nestjs-rate-limiter');
+  const register = (options: object): unknown => actual.RateLimiterModule.register({ ...options, duration: 60 });
+  return { ...actual, RateLimiterModule: { register } };
+});
+
 describe('RateLimiterGuard behind a proxy', () => {
+  jest.setTimeout(30000); // the first import of the Nest modules can be slow on a busy machine
+
   const originalEnv = process.env;
   let app: INestApplication;
 

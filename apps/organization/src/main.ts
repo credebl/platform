@@ -32,7 +32,7 @@ async function bootstrap(): Promise<void> {
   app.useGlobalFilters(new HttpExceptionFilter());
 
   await app.listen();
-  startMicroserviceHealth(app, CommonConstants.ORGANIZATION_SERVICE, natsOptions);
+  startMicroserviceHealth(app, CommonConstants.ORGANIZATION_SERVICE, natsOptions, { keycloak: true, storage: true });
   logger.log('Organization Microservice is listening to NATS ');
 }
 void bootstrap();

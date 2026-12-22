@@ -135,6 +135,25 @@ export class AgentServiceRepository {
     }
   }
 
+  /**
+   * Removes a reserved org_agents record only while it is still incomplete (no agent type and no tenant), so a record
+   * that was completed in the meantime is never deleted. Returns the number of removed records.
+   */
+  async removeIncompleteOrgAgent(id: string): Promise<number> {
+    try {
+      if (!id) {
+        return 0;
+      }
+      const { count } = await this.prisma.org_agents.deleteMany({
+        where: { id, orgAgentTypeId: null, tenantId: null }
+      });
+      return count;
+    } catch (error) {
+      this.logger.error(`[removeIncompleteOrgAgent] - remove org agent details: ${JSON.stringify(error)}`);
+      throw error;
+    }
+  }
+
   // eslint-disable-next-line camelcase
   async getAgentDetailsByOrgId(orgId: string): Promise<org_agents> {
     try {
@@ -331,7 +350,11 @@ export class AgentServiceRepository {
             orgId
           },
           select: {
-            agentSpinUpStatus: true
+            id: true,
+            agentSpinUpStatus: true,
+            orgAgentTypeId: true,
+            tenantId: true,
+            createDateTime: true
           }
         });
       }
@@ -577,6 +600,22 @@ export class AgentServiceRepository {
       this.logger.error(`[getOrgDid] - get org DID: ${JSON.stringify(error)}`);
       throw error;
     }
+  }
+
+  async assertOrgAgentNotReferenced(orgId: string): Promise<void> {
+    const tablesToCheck = [
+      `${PrismaTables.CONNECTIONS}`,
+      `${PrismaTables.CREDENTIALS}`,
+      `${PrismaTables.PRESENTATIONS}`
+    ];
+    const referenceCounts = await Promise.all(
+      tablesToCheck.map((table) => this.prisma[table].count({ where: { orgId } }))
+    );
+    referenceCounts.forEach((count, index) => {
+      if (0 < count) {
+        throw new ConflictException(`Organization ID ${orgId} is referenced in the table ${tablesToCheck[index]}`);
+      }
+    });
   }
 
   async deleteOrgAgentByOrg(orgId: string): Promise<{

@@ -13,6 +13,7 @@ agent.env
 dist/
 coverage/
 node_modules/
+**/node_modules/
 
 # Logs
 *.log
@@ -26,3 +27,6 @@ docs/
 .claude/
 .husky/
 .changeset/
+
+# Local smoke-test harness (generated env/logs)
+scripts/smoke-test/

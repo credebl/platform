@@ -12,7 +12,7 @@ const root = process.cwd();
  * to an unpatched or broken rebuild), while the unpinned `nats` images in the
  * compose files are pinned to a fixed server version.
  */
-const PINNED_BASE = 'node:24-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1';
+const PINNED_BASE = 'node:26-alpine3.25@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb';
 
 const dockerfilesDir = join(root, 'Dockerfiles');
 const read = (rel: string): string => readFileSync(join(root, rel), 'utf8');
@@ -41,7 +41,7 @@ describe('container image security — pinned bases and NATS tag', () => {
 
   it('uses no unpinned node base tags', () => {
     for (const dockerfile of dockerfiles) {
-      expect(read(join('Dockerfiles', dockerfile))).not.toMatch(/FROM\s+node:24-alpine3\.24(\s|$)/);
+      expect(read(join('Dockerfiles', dockerfile))).not.toMatch(/FROM\s+node:26-alpine3\.25(\s|$)/);
     }
   });
 

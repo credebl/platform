@@ -20,7 +20,10 @@ import {
   ValidationArguments,
   Validate,
   IsDate,
-  IsBoolean
+  IsBoolean,
+  ArrayNotEmpty,
+  ArrayMaxSize,
+  IsUUID
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { VCVersion, SUPPORTED_VC_VERSIONS } from '@credebl/common/vc';
@@ -153,6 +156,39 @@ export class ReissueCredentialOfferDto {
   @ValidateNested()
   @Type(() => ValidityInfo)
   validityInfo?: ValidityInfo;
+}
+
+export class StatusListEntryDto {
+  @ApiProperty({
+    example: '8f14e45f-ceea-467a-9a3b-1c2d3e4f5a6b',
+    description: 'Id of the status list holding the credential'
+  })
+  @IsString()
+  @IsUUID()
+  listId: string;
+
+  @ApiProperty({ example: 123, description: 'Index of the credential on the status list' })
+  @IsInt()
+  @Min(0)
+  index: number;
+}
+
+/** Most status list entries one revoke request may select. */
+export const MAX_REVOKE_ENTRIES = 100;
+
+export class RevokeCredentialDto {
+  @ApiPropertyOptional({
+    type: [StatusListEntryDto],
+    description:
+      'The credentials of the session to revoke, by status list entry (at most 100). Leave out to revoke every credential of the session.'
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(MAX_REVOKE_ENTRIES)
+  @ValidateNested({ each: true })
+  @Type(() => StatusListEntryDto)
+  entries?: StatusListEntryDto[];
 }
 
 export class CredentialRequestDto {

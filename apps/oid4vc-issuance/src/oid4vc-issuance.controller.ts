@@ -11,6 +11,7 @@ import {
 } from '../interfaces/oid4vc-issuer-sessions.interfaces';
 import { CreateCredentialTemplate, UpdateCredentialTemplate } from '../interfaces/oid4vc-template.interfaces';
 import { Oid4vcCredentialOfferWebhookPayload } from '../interfaces/oid4vc-wh-interfaces';
+import { StatusListEntry } from '../libs/helpers/status-list-allocations';
 
 @Controller()
 export class Oid4vcIssuanceController {
@@ -183,9 +184,13 @@ export class Oid4vcIssuanceController {
   }
 
   @MessagePattern({ cmd: 'oid4vc-revoke-credential' })
-  async revokeCredential(payload: { issuanceSessionId: string; orgId: string }): Promise<object> {
-    const { issuanceSessionId, orgId } = payload;
-    return this.oid4vcIssuanceService.revokeCredential(issuanceSessionId, orgId);
+  async revokeCredential(payload: {
+    issuanceSessionId: string;
+    orgId: string;
+    entries?: StatusListEntry[];
+  }): Promise<object> {
+    const { issuanceSessionId, orgId, entries } = payload;
+    return this.oid4vcIssuanceService.revokeCredential(issuanceSessionId, orgId, entries);
   }
 
   @MessagePattern({ cmd: 'webhook-oid4vc-issue-credential' })

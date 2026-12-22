@@ -680,6 +680,8 @@ model status_list_allocation {
   id              String   @id @default(uuid()) @db.Uuid
   orgId           String   @db.Uuid
   issuerDid       String
+  /// token_status_list (SD-JWT VC) or bitstring_status_list (W3C VC). Null for lists made before the kind was recorded.
+  listType        String?
   listId          String   @unique @db.Uuid
   listSize        Int      @default(131072)
   allocatedCount  Int      @default(0)
@@ -690,6 +692,7 @@ model status_list_allocation {
   organisation    organisation @relation(fields: [orgId], references: [id])
 
   @@index([orgId, isActive])
+  @@index([orgId, issuerDid, listType, isActive])
 }
 
 model issued_oid4vc_credentials {

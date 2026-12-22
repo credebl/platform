@@ -1,0 +1,223 @@
+# Full-stack smoke test: infrastructure + every platform service, wired like docker-compose.yml.
+# Images are built locally by run-smoke.sh as cred-smoke/<service>:local. No host ports are published
+# except the API gateway (15000) and Keycloak (18080); everything else is reached inside the network.
+name: credebl-smoke
+
+x-app: &app
+  env_file: [./.env.smoke]
+  restart: "no"
+  profiles: ["apps"]
+
+services:
+  postgres:
+    container_name: smoke-postgres
+    image: postgres:16
+    env_file: [./.env.smoke]   # POSTGRES_PASSWORD is generated per run by make-env.py
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: credebl
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d credebl"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  nats:
+    container_name: smoke-nats
+    image: nats:2.15.3
+    command: ["-c", "/nats-server.conf"]
+    volumes:
+      - ../../nats-server.conf:/nats-server.conf:ro
+
+  redis:
+    container_name: smoke-redis
+    image: redis:8.10-alpine
+    command: redis-server --loglevel warning
+
+  openbao:
+    container_name: smoke-openbao
+    image: openbao/openbao:2.7.3
+    environment:
+      BAO_ADDR: http://127.0.0.1:8200
+    cap_add: [IPC_LOCK]
+    volumes:
+      - ../../config.hcl:/bao/config/bao.hcl:ro
+    command: ["server", "-config=/bao/config/bao.hcl"]
+
+  keycloak:
+    container_name: smoke-keycloak
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: "8080"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:18080:8080"
+
+  rustfs:
+    container_name: smoke-rustfs
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+
+  schema-file-server:
+    container_name: smoke-schema-file-server
+    image: ghcr.io/ayanworks/schema-file-server:v2.0.0
+    env_file: [./.env.smoke]
+    volumes:
+      - ./schemas:/app/schemas
+
+  seed:
+    <<: *app
+    container_name: smoke-seed
+    image: cred-smoke/seed:local
+    depends_on:
+      postgres: {condition: service_healthy}
+    volumes:
+      - ../../libs/prisma-service/prisma/data/credebl-master-table/credebl-master-table.json:/app/libs/prisma-service/prisma/data/credebl-master-table.json:ro
+
+  api-gateway:
+    <<: *app
+    container_name: smoke-api-gateway
+    image: cred-smoke/api-gateway:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+    ports:
+      - "127.0.0.1:15000:5000"
+
+  user:
+    <<: *app
+    container_name: smoke-user
+    image: cred-smoke/user:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  utility:
+    <<: *app
+    container_name: smoke-utility
+    image: cred-smoke/utility:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  connection:
+    <<: *app
+    container_name: smoke-connection
+    image: cred-smoke/connection:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  issuance:
+    <<: *app
+    container_name: smoke-issuance
+    image: cred-smoke/issuance:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  ledger:
+    <<: *app
+    container_name: smoke-ledger
+    image: cred-smoke/ledger:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  organization:
+    <<: *app
+    container_name: smoke-organization
+    image: cred-smoke/organization:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  verification:
+    <<: *app
+    container_name: smoke-verification
+    image: cred-smoke/verification:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  cloud-wallet:
+    <<: *app
+    container_name: smoke-cloud-wallet
+    image: cred-smoke/cloud-wallet:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  geolocation:
+    <<: *app
+    container_name: smoke-geolocation
+    image: cred-smoke/geolocation:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  notification:
+    <<: *app
+    container_name: smoke-notification
+    image: cred-smoke/notification:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  webhook:
+    <<: *app
+    container_name: smoke-webhook
+    image: cred-smoke/webhook:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  ecosystem:
+    <<: *app
+    container_name: smoke-ecosystem
+    image: cred-smoke/ecosystem:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  oid4vc-issuance:
+    <<: *app
+    container_name: smoke-oid4vc-issuance
+    image: cred-smoke/oid4vc-issuance:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  oid4vc-verification:
+    <<: *app
+    container_name: smoke-oid4vc-verification
+    image: cred-smoke/oid4vc-verification:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  x509:
+    <<: *app
+    container_name: smoke-x509
+    image: cred-smoke/x509:local
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+  agent-provisioning:
+    <<: *app
+    container_name: smoke-agent-provisioning
+    image: cred-smoke/agent-provisioning:local
+    user: root
+    depends_on:
+      seed: {condition: service_completed_successfully}
+    environment:
+      ROOT_PATH: ${SMOKE_DIR:-.}/agent-config
+    volumes:
+      - ./agent-config:/app/agent-provisioning/AFJ/agent-config
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ../../agent.env:/app/agent.env
+
+  agent-service:
+    <<: *app
+    container_name: smoke-agent-service
+    image: cred-smoke/agent-service:local
+    user: root
+    depends_on:
+      seed: {condition: service_completed_successfully}
+      agent-provisioning: {condition: service_started}
+    command: sh -c 'until docker logs smoke-agent-provisioning 2>&1 | grep -q "Agent-Provisioning-Service Microservice is listening to NATS"; do sleep 1; done && node dist/apps/agent-service/main.js'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    volumes_from:
+      - agent-provisioning

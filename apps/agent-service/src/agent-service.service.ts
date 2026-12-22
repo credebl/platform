@@ -35,6 +35,7 @@ import {
   ICreateTenant,
   IAgentStatus,
   ICreateOrgAgent,
+  IOrgAgent,
   IOrgAgentsResponse,
   IProofPresentation,
   IAgentProofRequest,
@@ -92,6 +93,7 @@ import { CreateVerifier, UpdateVerifier } from '@credebl/common/interfaces/oid4v
 @Injectable()
 @WebSocketGateway()
 export class AgentServiceService {
+  private static readonly STALE_WALLET_STUB_MS = 15 * 60 * 1000;
   private readonly logger = new Logger('AgentServiceService');
 
   constructor(
@@ -297,8 +299,6 @@ export class AgentServiceService {
         return fulfilledValues.filter((value) => value !== null);
       });
 
-      const getOrganization = await this.agentServiceRepository.getOrgDetails(orgId);
-
       const storeAgentConfig = await this.agentServiceRepository.storeOrgAgentDetails({
         did,
         isDidPublic: true,
@@ -312,7 +312,7 @@ export class AgentServiceService {
         userId
       });
 
-      await this._createConnectionInvitation(orgId, user, getOrganization.name);
+      // The connection invitation is created on demand via POST /orgs/:orgId/connections
       return storeAgentConfig;
     } catch (error) {
       this.logger.error(`Error Agent configure ::: ${JSON.stringify(error)}`);
@@ -727,6 +727,35 @@ export class AgentServiceService {
   }
 
   /**
+   * A shared wallet record that was reserved (status WALLET_CREATED) but never completed has no agent type,
+   * tenant or key. Only treat it as stale after a grace period so an attempt still in flight is not removed.
+   */
+  private isStaleWalletStub(orgAgent: IOrgAgent | null | undefined): boolean {
+    if (!orgAgent?.id || AgentSpinUpStatus.WALLET_CREATED !== orgAgent.agentSpinUpStatus) {
+      return false;
+    }
+    const isIncomplete = !orgAgent.orgAgentTypeId && !orgAgent.tenantId;
+    const ageMs = Date.now() - new Date(orgAgent.createDateTime).getTime();
+    return isIncomplete && ageMs > AgentServiceService.STALE_WALLET_STUB_MS;
+  }
+
+  /**
+   * Decrypts the platform admin agent api key, failing with an actionable message when it is missing or unreadable
+   */
+  private async getPlatformAdminApiKey(platformAdminSpinnedUp: IOrgAgentsResponse): Promise<string> {
+    const encryptedKey = platformAdminSpinnedUp?.org_agents?.[0]?.apiKey;
+    if (!encryptedKey) {
+      throw new BadRequestException(ResponseMessages.agent.error.platformAdminApiKeyInvalid);
+    }
+    try {
+      return await this.commonService.decryptPassword(encryptedKey);
+    } catch (error) {
+      this.logger.error(`Platform admin agent api key could not be decrypted: ${error?.message}`);
+      throw new BadRequestException(ResponseMessages.agent.error.platformAdminApiKeyInvalid);
+    }
+  }
+
+  /**
    * Create tenant (Shared agent)
    * @param payload
    * @param user
@@ -736,7 +765,15 @@ export class AgentServiceService {
     try {
       const getOrgAgent = await this.agentServiceRepository.getAgentDetails(payload.orgId);
 
-      if (AgentSpinUpStatus.WALLET_CREATED === getOrgAgent?.agentSpinUpStatus) {
+      // A previous attempt failed after reserving the row and never completed: remove it so the wallet can be retried.
+      // The removal is conditional, so a record completed in the meantime is kept and reported as already created.
+      let removedStaleStub = false;
+      if (this.isStaleWalletStub(getOrgAgent)) {
+        this.logger.warn(`Removing stale incomplete wallet record for org ${payload.orgId}`);
+        removedStaleStub = 0 < (await this.agentServiceRepository.removeIncompleteOrgAgent(getOrgAgent.id));
+      }
+
+      if (!removedStaleStub && AgentSpinUpStatus.WALLET_CREATED === getOrgAgent?.agentSpinUpStatus) {
         this.logger.error(`Your wallet is already created.`);
         throw new ConflictException(ResponseMessages.agent.error.walletAlreadyCreated, {
           cause: new Error(),
@@ -794,6 +831,10 @@ export class AgentServiceService {
       // Get platform admin details
       const platformAdminSpinnedUp = await this.getPlatformAdminAndNotify(payload.clientSocketId);
 
+      if (!platformAdminSpinnedUp?.org_agents?.[0]) {
+        throw new BadRequestException(ResponseMessages.agent.error.platformAdminApiKeyInvalid);
+      }
+
       payload.endpoint = platformAdminSpinnedUp.org_agents[0].agentEndPoint;
       // Create tenant wallet
       const tenantDetails = await this.createTenantAndNotify(payload, platformAdminSpinnedUp);
@@ -829,22 +870,20 @@ export class AgentServiceService {
         apiKey: await this.commonService.dataEncryption(tenantDetails.walletResponseDetails['token'])
       };
 
-      // Get organization data
-      const getOrganization = await this.agentServiceRepository.getOrgDetails(payload.orgId);
-
       void this.notifyClientSocket('agent-spinup-process-completed', payload.clientSocketId);
 
       const orgAgentDetails = await this.agentServiceRepository.storeOrgAgentDetails(storeOrgAgentData);
 
-      void this.notifyClientSocket('invitation-url-creation-started', payload.clientSocketId);
-
-      // Create the legacy connection invitation
-      await this._createConnectionInvitation(payload.orgId, user, getOrganization.name);
-
-      void this.notifyClientSocket('invitation-url-creation-success', payload.clientSocketId);
-
+      // The connection invitation is not created here: it is created on demand via
+      // POST /orgs/:orgId/connections once the wallet is ready, so a failure there cannot block wallet setup.
       return orgAgentDetails;
     } catch (error) {
+      if (agentProcess?.id) {
+        // The record reserved above was never completed: remove it so the organization can retry
+        await this.agentServiceRepository.removeIncompleteOrgAgent(agentProcess.id).catch((removeError) => {
+          this.logger.error(`Unable to remove incomplete wallet record ${agentProcess.id}: ${removeError?.message}`);
+        });
+      }
       void this.handleError(error, payload.clientSocketId);
       throw error;
     }
@@ -861,8 +900,8 @@ export class AgentServiceService {
         CommonConstants.PLATFORM_ADMIN_ORG
       );
 
-      const getPlatformAgentEndPoint = platformAdminSpinnedUp.org_agents[0].agentEndPoint;
-      const getDcryptedToken = await this.commonService.decryptPassword(platformAdminSpinnedUp?.org_agents[0].apiKey);
+      const getPlatformAgentEndPoint = platformAdminSpinnedUp?.org_agents?.[0]?.agentEndPoint;
+      const getDcryptedToken = await this.getPlatformAdminApiKey(platformAdminSpinnedUp);
 
       const { label } = payload;
       const createTenantOptions = {
@@ -1317,7 +1356,7 @@ export class AgentServiceService {
     delete WalletSetupPayload.orgId;
     delete WalletSetupPayload.ledgerId;
 
-    const getDcryptedToken = await this.commonService.decryptPassword(platformAdminSpinnedUp?.org_agents[0].apiKey);
+    const getDcryptedToken = await this.getPlatformAdminApiKey(platformAdminSpinnedUp);
     const walletResponseDetails = await this._createTenantWallet(
       walletLabel,
       platformAdminSpinnedUp.org_agents[0].agentEndPoint,
@@ -1727,11 +1766,23 @@ export class AgentServiceService {
     }
   }
 
-  async oidcRevokeCredential(url: string, orgId: string): Promise<object> {
+  /**
+   * Without `entries` the agent revokes every credential of the session; with them only those. An empty
+   * `entries` list is rejected, never sent as a revoke of the whole session.
+   */
+  async oidcRevokeCredential(
+    url: string,
+    orgId: string,
+    entries?: { listId: string; index: number }[]
+  ): Promise<object> {
     try {
+      if (entries !== undefined && null !== entries && (!Array.isArray(entries) || 0 === entries.length)) {
+        throw new BadRequestException('entries must be a non-empty array; leave it out to revoke the whole session.');
+      }
       const getApiKey = await this.getOrgAgentApiKey(orgId);
+      const body = entries?.length ? { entries: entries.map(({ listId, index }) => ({ listId, index })) } : {};
       const data = await this.commonService
-        .httpPost(`${url}`, {}, { headers: { authorization: getApiKey } })
+        .httpPost(`${url}`, body, { headers: { authorization: getApiKey } })
         .then(async (response) => response);
       return data;
     } catch (error) {
@@ -2118,6 +2169,16 @@ export class AgentServiceService {
     }
   }
 
+  private async getDeleteWalletApiKey(agentType: string, orgApiKey: string): Promise<string> {
+    if (agentType !== OrgAgentType.SHARED) {
+      return orgApiKey;
+    }
+    const platformAdminSpinnedUp = await this.agentServiceRepository.platformAdminAgent(
+      CommonConstants.PLATFORM_ADMIN_ORG
+    );
+    return this.commonService.decryptPassword(platformAdminSpinnedUp?.org_agents[0].apiKey);
+  }
+
   async deleteWallet(orgId: string, user: user): Promise<object> {
     try {
       // Retrieve the API key and agent information
@@ -2146,16 +2207,7 @@ export class AgentServiceService {
         throw new NotFoundException(ResponseMessages.agent.error.orgAgentNotFound);
       }
 
-      let getApiKey;
-      if (OrgAgentType.SHARED) {
-        const platformAdminSpinnedUp = await this.agentServiceRepository.platformAdminAgent(
-          CommonConstants.PLATFORM_ADMIN_ORG
-        );
-
-        getApiKey = await this.commonService.decryptPassword(platformAdminSpinnedUp?.org_agents[0].apiKey);
-      } else {
-        getApiKey = getApiKeyResult?.value;
-      }
+      const getApiKey = await this.getDeleteWalletApiKey(orgAgentTypeResult.agent, getApiKeyResult?.value);
 
       // Determine the URL based on the agent type
       const url =
@@ -2163,49 +2215,47 @@ export class AgentServiceService {
           ? `${orgAgent.agentEndPoint}${CommonConstants.URL_SHAGENT_DELETE_SUB_WALLET}`.replace('#', orgAgent?.tenantId)
           : `${orgAgent.agentEndPoint}${CommonConstants.URL_DELETE_WALLET}`;
 
-      // Perform the deletion in a transaction
-      return await this.prisma.$transaction(async (prisma) => {
-        // Delete org agent and related records
-        const { orgDid, agentInvitation, deleteOrgAgent } =
-          await this.agentServiceRepository.deleteOrgAgentByOrg(orgId);
+      // Refuse early if the org still has connections, credentials or presentations
+      await this.agentServiceRepository.assertOrgAgentNotReferenced(orgId);
 
-        // Make the HTTP DELETE request
-        const deleteWallet = await this.commonService.httpDelete(url, {
-          headers: { authorization: getApiKey }
-        });
-
-        if (deleteWallet.status !== HttpStatus.NO_CONTENT) {
-          throw new InternalServerErrorException(ResponseMessages.agent.error.walletNotDeleted);
-        }
-
-        const deletions = [
-          { records: orgDid.count, tableName: 'org_dids' },
-          { records: agentInvitation.count, tableName: 'agent_invitations' },
-          { records: deleteOrgAgent ? 1 : 0, tableName: 'org_agents' }
-        ];
-
-        const did = orgAgent?.orgDid;
-
-        //archive schemas
-        await this._updateIsSchemaArchivedFlag(did);
-
-        const logDeletionActivity = async (records, tableName): Promise<void> => {
-          if (records) {
-            const txnMetadata = {
-              deletedRecordsCount: records,
-              deletedRecordInTable: tableName
-            };
-            const recordType = RecordType.WALLET;
-            await this.userActivityRepository._orgDeletedActivity(orgId, user, txnMetadata, recordType);
-          }
-        };
-
-        for (const { records, tableName } of deletions) {
-          await logDeletionActivity(records, tableName);
-        }
-
-        return deleteOrgAgent;
+      // Remove the wallet on the agent first, so a failure here leaves the database untouched and retryable
+      const deleteWallet = await this.commonService.httpDelete(url, {
+        headers: { authorization: getApiKey }
       });
+
+      if (deleteWallet.status !== HttpStatus.NO_CONTENT) {
+        throw new InternalServerErrorException(ResponseMessages.agent.error.walletNotDeleted);
+      }
+
+      // Delete org agent and related records
+      const { orgDid, agentInvitation, deleteOrgAgent } = await this.agentServiceRepository.deleteOrgAgentByOrg(orgId);
+
+      const deletions = [
+        { records: orgDid.count, tableName: 'org_dids' },
+        { records: agentInvitation.count, tableName: 'agent_invitations' },
+        { records: deleteOrgAgent ? 1 : 0, tableName: 'org_agents' }
+      ];
+
+      // Archive schemas only when the org had a DID (a freshly created wallet has none)
+      const did = orgAgent?.orgDid;
+      if (did) {
+        await this._updateIsSchemaArchivedFlag(did);
+      }
+
+      await Promise.all(
+        deletions
+          .filter(({ records }) => records)
+          .map(({ records, tableName }) =>
+            this.userActivityRepository._orgDeletedActivity(
+              orgId,
+              user,
+              { deletedRecordsCount: records, deletedRecordInTable: tableName },
+              RecordType.WALLET
+            )
+          )
+      );
+
+      return deleteOrgAgent;
     } catch (error) {
       this.logger.error(`Error in delete wallet in agent service: ${JSON.stringify(error.message)}`);
       throw new RpcException(error.response ? error.response : error);

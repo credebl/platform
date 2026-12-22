@@ -31,7 +31,7 @@ async function bootstrap(): Promise<void> {
   app.useGlobalFilters(new HttpExceptionFilter());
 
   await app.listen();
-  startMicroserviceHealth(app, CommonConstants.UTILITY_SERVICE, natsOptions);
+  startMicroserviceHealth(app, CommonConstants.UTILITY_SERVICE, natsOptions, { storage: ['STOREOBJECT_BUCKET'] });
   logger.log('utilities Microservice is listening to NATS ');
 }
 void bootstrap();

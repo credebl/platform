@@ -53,6 +53,7 @@ import {
   CreateOidcCredentialOfferDto,
   GetAllCredentialOfferDto,
   ReissueCredentialOfferDto,
+  RevokeCredentialDto,
   UpdateCredentialRequestDto
 } from './dtos/issuer-sessions.dto';
 import { IWebhookUrlInfo } from '@credebl/common/interfaces/webhook.interface';
@@ -722,7 +723,8 @@ export class Oid4vcIssuanceController {
   @Post('/orgs/:orgId/openid4vc/issuance-sessions/:issuanceSessionId/revoke')
   @ApiOperation({
     summary: 'Revoke an OID4VC Credential',
-    description: 'Instantly revokes a credential issued during a specific OID4VC session.'
+    description:
+      'Instantly revokes the credentials issued during a specific OID4VC session. Give `entries` to revoke only the credentials at those status list entries; leave the body out to revoke all of them.'
   })
   @ApiResponse({ status: HttpStatus.OK, description: 'Credential revoked successfully.', type: ApiResponseDto })
   @ApiBearerAuth()
@@ -732,9 +734,14 @@ export class Oid4vcIssuanceController {
     @Param('orgId', orgIdPipe()) orgId: string,
     @Param('issuanceSessionId', uuidPipe(ResponseMessages.oidcIssuerSession.error.invalidSessionId))
     issuanceSessionId: string,
+    @Body() revokeCredentialDto: RevokeCredentialDto,
     @Res() res: Response
   ): Promise<Response> {
-    const revoked = await this.oid4vcIssuanceService.revokeCredential(issuanceSessionId, orgId);
+    const revoked = await this.oid4vcIssuanceService.revokeCredential(
+      issuanceSessionId,
+      orgId,
+      revokeCredentialDto?.entries
+    );
 
     const finalResponse: IResponse = {
       statusCode: HttpStatus.OK,

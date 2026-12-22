@@ -476,7 +476,11 @@ export interface ICreateTenant {
 }
 
 export interface IOrgAgent {
+  id?: string;
   agentSpinUpStatus: number;
+  orgAgentTypeId?: string | null;
+  tenantId?: string | null;
+  createDateTime?: Date;
 }
 
 export interface IOrgLedgers {

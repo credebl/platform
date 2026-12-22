@@ -78,7 +78,29 @@ The platform can source the credentials used by email and file-storage integrati
 docker compose -f docker-compose.openbao.yml up -d
 ```
 
-This starts an OpenBao server on `http://127.0.0.1:8200` with file-backed storage persisted on a named volume. Server settings live in `config.hcl`.
+This starts an OpenBao server on `http://127.0.0.1:8200` with single-node raft storage persisted on a named volume. Server settings live in `config.hcl`.
+
+> **Upgrading an existing OpenBao volume?** OpenBao 2.7 removed the `file` storage backend that earlier versions of this config used, so 2.7 refuses to start on that data (`unknown storage type file`). Migrate it once with the 2.6 image, then start 2.7 on the result. Back up the volume first.
+>
+> ```bash
+> cat > /tmp/migrate.hcl <<'EOF'
+> storage_source "file" { path = "/src" }
+> storage_destination "raft" {
+>   path    = "/dst"
+>   node_id = "openbao-1"
+> }
+> cluster_addr = "http://127.0.0.1:8201"
+> EOF
+> docker compose -f docker-compose.openbao.yml down
+> docker volume create platform_openbao_raft
+> docker run --rm --user root --entrypoint sh \
+>   -v platform_openbao_data:/src -v platform_openbao_raft:/dst -v /tmp/migrate.hcl:/m.hcl:ro \
+>   openbao/openbao:2.6.6 -c 'bao operator migrate -config=/m.hcl && chown -R openbao:openbao /dst'
+> ```
+>
+> Then point the `openbao_data` volume in `docker-compose.openbao.yml` at `platform_openbao_raft` (`name:`), start the stack and unseal with your existing unseal key. Secrets, policies and AppRole credentials carry over.
+>
+> Running OpenBao on AWS ECS? See [docs/openbao-ecs.md](docs/openbao-ecs.md).
 
 ### • Provision the server
 

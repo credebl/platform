@@ -32,7 +32,7 @@ async function bootstrap(): Promise<void> {
   app.useGlobalFilters(new HttpExceptionFilter());
 
   await app.listen();
-  startMicroserviceHealth(app, CommonConstants.ECOSYSTEM_SERVICE, natsOptions);
+  startMicroserviceHealth(app, CommonConstants.ECOSYSTEM_SERVICE, natsOptions, { keycloak: true });
   logger.log('Ecosystem Microservice is listening to NATS ');
 }
 void bootstrap();

@@ -453,8 +453,12 @@ export class AgentServiceController {
   }
 
   @MessagePattern({ cmd: 'agent-service-oid4vc-revoke-credential' })
-  async oidcRevokeCredential(payload: { url: string; orgId: string }): Promise<object> {
-    return this.agentServiceService.oidcRevokeCredential(payload.url, payload.orgId);
+  async oidcRevokeCredential(payload: {
+    url: string;
+    orgId: string;
+    entries?: { listId: string; index: number }[];
+  }): Promise<object> {
+    return this.agentServiceService.oidcRevokeCredential(payload.url, payload.orgId, payload.entries);
   }
 
   @MessagePattern({ cmd: 'agent-create-x509-certificate' })

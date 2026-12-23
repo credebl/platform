@@ -84,6 +84,46 @@ describe('Oid4vcIssuanceController — revoke credentials of a session', () => {
     expect(service.revokeCredential).not.toHaveBeenCalled();
   });
 
+  describe('REVOKE_MAX_ENTRIES', () => {
+    const configured = process.env.REVOKE_MAX_ENTRIES;
+    const revoke = (count: number): request.Test => {
+      const entries = Array.from({ length: count }, (_, index) => ({ listId, index }));
+      return request(app.getHttpServer()).post(revokeUrl).send({ entries });
+    };
+
+    afterEach(() => {
+      if (configured === undefined) {
+        delete process.env.REVOKE_MAX_ENTRIES;
+      } else {
+        process.env.REVOKE_MAX_ENTRIES = configured;
+      }
+    });
+
+    it('limits the entries to the configured number', async () => {
+      process.env.REVOKE_MAX_ENTRIES = '2';
+
+      const tooMany = await revoke(3);
+      expect(tooMany.status).toBe(400);
+      expect(tooMany.body.message).toEqual(['entries must contain no more than 2 elements']);
+      expect(service.revokeCredential).not.toHaveBeenCalled();
+      expect((await revoke(2)).status).toBe(200);
+    });
+
+    it('accepts more than the default when configured', async () => {
+      process.env.REVOKE_MAX_ENTRIES = '150';
+
+      expect((await revoke(150)).status).toBe(200);
+      expect((await revoke(151)).status).toBe(400);
+    });
+
+    it.each(['', '0', '-1', '1.5', 'many'])('falls back to 100 when set to %j', async (value) => {
+      process.env.REVOKE_MAX_ENTRIES = value;
+
+      expect((await revoke(100)).status).toBe(200);
+      expect((await revoke(101)).status).toBe(400);
+    });
+  });
+
   it('returns the status list allocations of a new offer as the service gives them', async () => {
     const offer = {
       credentialOffer: 'openid-credential-offer://x',

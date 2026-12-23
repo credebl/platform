@@ -79,7 +79,8 @@ import { ErrorHandler } from '@credebl/common';
 import {
   buildStatusListAllocations,
   StatusListEntry,
-  agentRevokedEntries,
+  agentRevokeReport,
+  AgentRevokeReport,
   statusListUriFor,
   withStatusListAllocations
 } from '../libs/helpers/status-list-allocations';
@@ -1175,36 +1176,7 @@ export class Oid4vcIssuanceService {
 
       if (selective) {
         const { response } = await this.natsCall(pattern, { url, orgId, entries: revoked });
-        const reported = agentRevokedEntries(response);
-        const unexpected = reported?.filter((entry) => !revoked.some((wanted) => keyOf(wanted) === keyOf(entry)));
-        if (!reported || 0 < unexpected.length) {
-          // The agent did not honour the selection (an agent without selective revoke flips every bit of the
-          // session). Record what it did, then fail loudly instead of reporting a selective revoke.
-          if (!reported) {
-            await this.statusListAllocatorService.markCredentialAllocationsRevoked(orgId, issuanceSessionId);
-          } else {
-            await this.statusListAllocatorService.markCredentialAllocationsRevokedByEntries(
-              orgId,
-              issuanceSessionId,
-              reported
-            );
-          }
-          this.logger.error(
-            `[revokeCredential] - agent revoked more than the selected entries of session ${issuanceSessionId}`
-          );
-          throw new InternalServerErrorException(
-            !reported
-              ? `The agent did not report a selective revoke for issuance session ${issuanceSessionId}; it may have revoked every credential of the session.`
-              : `The agent revoked entries that were not selected in issuance session ${issuanceSessionId}: ${unexpected
-                  .map(keyOf)
-                  .join(', ')}`
-          );
-        }
-        await this.statusListAllocatorService.markCredentialAllocationsRevokedByEntries(
-          orgId,
-          issuanceSessionId,
-          revoked
-        );
+        await this.recordSelectiveRevoke(orgId, issuanceSessionId, revoked, agentRevokeReport(response));
       } else {
         await this.natsCall(pattern, { url, orgId });
         await this.statusListAllocatorService.markCredentialAllocationsRevoked(orgId, issuanceSessionId);
@@ -1214,6 +1186,61 @@ export class Oid4vcIssuanceService {
     } catch (error) {
       this.logger.error(`[revokeCredential] - error: ${JSON.stringify(error)}`);
       throw new RpcException(error.response ?? error);
+    }
+  }
+
+  /**
+   * Records what the agent reports for a selective revoke, and fails unless it revoked exactly the requested
+   * entries. Only reported entries are marked revoked, so entries the agent did not confirm stay retryable.
+   */
+  private async recordSelectiveRevoke(
+    orgId: string,
+    issuanceSessionId: string,
+    requested: StatusListEntry[],
+    report: AgentRevokeReport
+  ): Promise<void> {
+    const keyOf = ({ listId, index }: StatusListEntry): string => `${listId}#${index}`;
+
+    if ('legacy' === report.kind) {
+      // An agent without selective revoke ignores the entries and revokes every credential of the session.
+      await this.statusListAllocatorService.markCredentialAllocationsRevoked(orgId, issuanceSessionId);
+      throw new InternalServerErrorException(
+        `The agent does not support selective revoke and revoked every credential of issuance session ${issuanceSessionId}.`
+      );
+    }
+    if ('unknown' === report.kind) {
+      throw new InternalServerErrorException(
+        `The agent did not report which credentials of issuance session ${issuanceSessionId} it revoked; retry the revoke.`
+      );
+    }
+
+    const requestedKeys = new Set(requested.map(keyOf));
+    const reportedKeys = new Set(report.entries.map(keyOf));
+    if (0 < report.entries.length) {
+      await this.statusListAllocatorService.markCredentialAllocationsRevokedByEntries(
+        orgId,
+        issuanceSessionId,
+        report.entries
+      );
+    }
+
+    const unexpected = report.entries.filter((entry) => !requestedKeys.has(keyOf(entry)));
+    const missing = requested.filter((entry) => !reportedKeys.has(keyOf(entry)));
+    if (0 < unexpected.length || 0 < missing.length) {
+      this.logger.error(
+        `[revokeCredential] - agent report for session ${issuanceSessionId} does not match the selection: unexpected [${unexpected
+          .map(keyOf)
+          .join(', ')}], missing [${missing.map(keyOf).join(', ')}]`
+      );
+      throw new InternalServerErrorException(
+        [
+          `The agent did not revoke exactly the selected credentials of issuance session ${issuanceSessionId}.`,
+          0 < unexpected.length ? `Also revoked: ${unexpected.map(keyOf).join(', ')}.` : '',
+          0 < missing.length ? `Not confirmed, retry: ${missing.map(keyOf).join(', ')}.` : ''
+        ]
+          .filter(Boolean)
+          .join(' ')
+      );
     }
   }
 

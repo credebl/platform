@@ -12,7 +12,13 @@ export interface JwtVerificationConfig {
   audience: string[];
 }
 
-const trimTrailingSlashes = (value: string): string => value.replace(/\/+$/, '');
+const trimTrailingSlashes = (value: string): string => {
+  let end = value.length;
+  while (0 < end && '/' === value[end - 1]) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+};
 
 function parseList(value?: string): string[] {
   return (value ?? '')
@@ -82,7 +88,7 @@ const getTrustedIssuers = (env: NodeJS.ProcessEnv = process.env): string[] => {
   );
 };
 
-const getConfiguredJwksUri = (issuers: string[], env: NodeJS.ProcessEnv = process.env): string | undefined => {
+const getConfiguredJwksUri = (_issuers: string[], env: NodeJS.ProcessEnv = process.env): string | undefined => {
   const configured = env.KEYCLOAK_JWKS_URI?.trim();
   if (!configured) {
     return undefined;
@@ -91,7 +97,6 @@ const getConfiguredJwksUri = (issuers: string[], env: NodeJS.ProcessEnv = proces
   // operator explicitly points multiple issuer aliases at the same realm's keys.
   // Fail closed on obviously ambiguous config would be safer, but we keep support
   // for the documented split-host deployment.
-  void issuers;
   return validateJwksUri(configured);
 };
 
@@ -99,19 +104,26 @@ const getAudience = (mobile: boolean, env: NodeJS.ProcessEnv = process.env): str
   const configured = parseList(mobile ? env.JWT_MOBILE_AUDIENCE : env.JWT_AUDIENCE);
   const mobileClientId = env.KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID?.trim() || 'adeyaClient';
 
-  const audience = unique(
-    0 < configured.length
-      ? configured
-      : mobile
-        ? ['account', mobileClientId, ...parseList(env.JWT_AUDIENCE)]
-        : ['account', env.KEYCLOAK_MANAGEMENT_CLIENT_ID, env.KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID, env.ADMIN_KEYCLOAK_ID]
-  );
+  let audience: string[];
+  if (0 < configured.length) {
+    audience = configured;
+  } else if (mobile) {
+    audience = ['account', mobileClientId, ...parseList(env.JWT_AUDIENCE)];
+  } else {
+    audience = [
+      'account',
+      env.KEYCLOAK_MANAGEMENT_CLIENT_ID,
+      env.KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID,
+      env.ADMIN_KEYCLOAK_ID
+    ];
+  }
 
-  if (0 === audience.length) {
+  const result = unique(audience);
+  if (0 === result.length) {
     throw new Error('JWT verification is not configured: no allowed audience could be determined');
   }
 
-  return audience;
+  return result;
 };
 
 export const getJwtVerificationConfig = (

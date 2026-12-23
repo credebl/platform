@@ -311,7 +311,7 @@ export class VerificationRepository {
   async deleteVerificationRecordsByOrgId(orgId: string): Promise<IVerificationRecords> {
     try {
       return await this.prisma.$transaction(async (prisma) => {
-        const recordsToDelete = await this.prisma.presentations.findMany({
+        const recordsToDelete = await prisma.presentations.findMany({
           where: { orgId }
         });
 

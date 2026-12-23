@@ -747,7 +747,7 @@ export class IssuanceRepository {
       }
 
       return await this.prisma.$transaction(async (prisma) => {
-        const recordsToDelete = await this.prisma.credentials.findMany({
+        const recordsToDelete = await prisma.credentials.findMany({
           where: { orgId },
           select: {
             createDateTime: true,

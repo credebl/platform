@@ -64,8 +64,9 @@ pooler in front of Postgres.
 - When all connections of a client are busy, further queries wait up to 10 seconds and then fail with Prisma error
   `P2024`. If that appears in the logs, look for slow queries first, then raise the limit.
 
-To see the current use:
+To see the current use, across every database on the server because `max_connections` covers them all:
 
 ```sql
-SELECT client_addr, state, count(*) FROM pg_stat_activity WHERE datname = 'credebl' GROUP BY 1, 2 ORDER BY 3 DESC;
+SELECT datname, client_addr, state, count(*) FROM pg_stat_activity
+WHERE backend_type = 'client backend' GROUP BY 1, 2, 3 ORDER BY 4 DESC;
 ```

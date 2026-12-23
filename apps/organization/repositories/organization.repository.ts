@@ -903,12 +903,12 @@ export class OrganizationRepository {
 
         const deletedOrgInvitations = await prisma.org_invitations.deleteMany({ where: { orgId: id } });
 
-        await this.prisma.schema.updateMany({
+        await prisma.schema.updateMany({
           where: { orgId: id },
           data: { orgId: null }
         });
 
-        await this.prisma.credential_definition.updateMany({
+        await prisma.credential_definition.updateMany({
           where: { orgId: id },
           data: { orgId: null }
         });

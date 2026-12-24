@@ -173,6 +173,43 @@ export function buildCredentialContext(
   return isUsableSchemaReference ? [baseContext, ...contextArray, schemaLedgerId] : [baseContext, ...contextArray];
 }
 
+/** W3C vocabulary for terms that are only defined by the issuer. */
+export const ISSUER_DEPENDENT_VOCAB = 'https://www.w3.org/ns/credentials/issuer-dependent#';
+
+function collectKeys(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap(collectKeys);
+  }
+  return value && 'object' === typeof value
+    ? Object.entries(value).flatMap(([key, child]) => [key, ...collectKeys(child)])
+    : [];
+}
+
+/**
+ * Inline context that defines the credential type and every claim, so a linked data signature covers them.
+ *
+ * Ed25519Signature2018/2020 sign the RDF form of a credential, which silently drops every term its contexts don't
+ * define: such a claim can be changed without breaking the signature. `@vocab` defines them all, except names with
+ * whitespace, which don't make a valid IRI and get their own encoded entry.
+ *
+ * @throws Error for a name that JSON-LD can't define, as it would be left out of the signature
+ */
+export function buildClaimsContext(type: string, credentialSubject: unknown): Record<string, unknown> {
+  const context: Record<string, unknown> = { '@vocab': ISSUER_DEPENDENT_VOCAB };
+  for (const name of new Set([type, ...collectKeys(credentialSubject)])) {
+    const hasWhitespace = /\s/.test(name);
+    if (!name || name.startsWith('@') || (hasWhitespace && /[:/]/.test(name))) {
+      throw new Error(
+        `"${name}" cannot be used as a claim or type name in an ldp_vc credential: it would not be signed`
+      );
+    }
+    if (hasWhitespace) {
+      context[name] = `${ISSUER_DEPENDENT_VOCAB}${encodeURIComponent(name)}`;
+    }
+  }
+  return context;
+}
+
 /** Keeps only the URL entries of a context, for places that cannot carry inline context objects (issuer metadata). */
 export function contextUrlsOnly(context: CredentialContextEntry[]): string[] {
   return context.filter((entry): entry is string => 'string' === typeof entry);

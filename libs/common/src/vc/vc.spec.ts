@@ -1,8 +1,10 @@
 import {
+  buildClaimsContext,
   buildCredentialContext,
   getCredentialVersionProblems,
   getTemplateVcVersion,
   isSameDataModel,
+  ISSUER_DEPENDENT_VOCAB,
   mapCredentialForVersion,
   resolveSchemaReference,
   VC_CONTEXT_V1,
@@ -14,6 +16,27 @@ import {
 const SCHEMA_URL = 'https://schema.credebl.id/schemas/degree';
 
 describe('vc helpers', () => {
+  describe('buildClaimsContext', () => {
+    it('defines every term with the issuer-dependent vocabulary', () => {
+      expect(buildClaimsContext('Invoice', { amount: 1, exporter: { name: 'A' } })).toEqual({
+        '@vocab': ISSUER_DEPENDENT_VOCAB
+      });
+    });
+
+    it('gives names with whitespace their own entry, also for the type and in nested objects and arrays', () => {
+      expect(buildClaimsContext('My Type', { items: [{ 'Unit Price': 1 }], 'Full Name': 'A' })).toEqual({
+        '@vocab': ISSUER_DEPENDENT_VOCAB,
+        'My Type': `${ISSUER_DEPENDENT_VOCAB}My%20Type`,
+        'Unit Price': `${ISSUER_DEPENDENT_VOCAB}Unit%20Price`,
+        'Full Name': `${ISSUER_DEPENDENT_VOCAB}Full%20Name`
+      });
+    });
+
+    it.each(['@note', '', 'a: b', 'a / b'])('rejects the name "%s", which would not be signed', (name) => {
+      expect(() => buildClaimsContext('T', { nested: { [name]: 1 } })).toThrow('would not be signed');
+    });
+  });
+
   describe('buildCredentialContext', () => {
     it('puts the v2 base context first and drops the v1 base context', () => {
       expect(buildCredentialContext([VC_CONTEXT_V1, SCHEMA_URL], 'v2')).toEqual([VC_CONTEXT_V2, SCHEMA_URL]);
@@ -96,19 +119,11 @@ describe('vc helpers', () => {
     };
 
     it('accepts a consistent VC 2.0 credential', () => {
-      expect(
-        getCredentialVersionProblems(
-          { ...v2Shape, validFrom: '2024-01-01T00:00:00.000Z' },
-          'v2'
-        )
-      ).toEqual([]);
+      expect(getCredentialVersionProblems({ ...v2Shape, validFrom: '2024-01-01T00:00:00.000Z' }, 'v2')).toEqual([]);
     });
 
     it('rejects VC 1.1 date fields on a VC 2.0 credential', () => {
-      const problems = getCredentialVersionProblems(
-        { ...v2Shape, issuanceDate: '2024-01-01T00:00:00.000Z' },
-        'v2'
-      );
+      const problems = getCredentialVersionProblems({ ...v2Shape, issuanceDate: '2024-01-01T00:00:00.000Z' }, 'v2');
 
       expect(problems).toEqual(['issuanceDate is not part of VC 2.0, use validFrom instead']);
     });
@@ -120,20 +135,14 @@ describe('vc helpers', () => {
     });
 
     it('requires issuanceDate for VC 1.1', () => {
-      const problems = getCredentialVersionProblems(
-        { '@context': [VC_CONTEXT_V1] },
-        'v1.1'
-      );
+      const problems = getCredentialVersionProblems({ '@context': [VC_CONTEXT_V1] }, 'v1.1');
 
       expect(problems).toEqual(['issuanceDate is required for VC 1.1']);
     });
 
     it('accepts a consistent VC 1.1 credential', () => {
       expect(
-        getCredentialVersionProblems(
-          { '@context': [VC_CONTEXT_V1], issuanceDate: '2024-01-01T00:00:00.000Z' },
-          'v1.1'
-        )
+        getCredentialVersionProblems({ '@context': [VC_CONTEXT_V1], issuanceDate: '2024-01-01T00:00:00.000Z' }, 'v1.1')
       ).toEqual([]);
     });
   });
@@ -145,7 +154,9 @@ describe('vc helpers', () => {
 
     it('resolves the schema URL from a v2 context that is not at index 1', () => {
       expect(
-        resolveSchemaReference({ '@context': [VC_CONTEXT_V2, 'https://www.w3.org/ns/credentials/examples/v2', SCHEMA_URL] })
+        resolveSchemaReference({
+          '@context': [VC_CONTEXT_V2, 'https://www.w3.org/ns/credentials/examples/v2', SCHEMA_URL]
+        })
       ).toBe(SCHEMA_URL);
     });
 

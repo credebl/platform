@@ -16,7 +16,14 @@ import { BadRequestException, NotFoundException, UnprocessableEntityException } 
 import { ResponseMessages } from '@credebl/common/response-messages';
 import { X509CertificateRecord } from '@credebl/common/interfaces/x509.interface';
 import { dateToSeconds } from '@credebl/common/date-only';
-import { buildCredentialContext, getTemplateVcVersion, isSameDataModel, VCVersion } from '@credebl/common/vc';
+import {
+  buildClaimsContext,
+  buildCredentialContext,
+  CredentialContextEntry,
+  getTemplateVcVersion,
+  isSameDataModel,
+  VCVersion
+} from '@credebl/common/vc';
 import { checkMdocIssuance } from './mdoc-preflight';
 
 /* ============================================================================
@@ -522,6 +529,14 @@ export function resolveVcdm2LdpProofType(
   return credentialRequest.proofType ?? (templateProofType as Vcdm2LdpProofType | undefined);
 }
 
+function buildLdpVcClaimsContext(typeName: string, payload: unknown, templateId: string): CredentialContextEntry {
+  try {
+    return buildClaimsContext(typeName, payload);
+  } catch (error) {
+    throw new UnprocessableEntityException(`${(error as Error).message} (template ${templateId})`);
+  }
+}
+
 function buildJwtVcJsonLdCredential(
   credentialRequest: CredentialRequestDtoLike,
   templateRecord: CredentialTemplateRecord,
@@ -616,6 +631,11 @@ function buildJwtVcJsonLdCredential(
   }
 
   const context = buildCredentialContext(templateContext, version);
+  // An offer upgraded to VCDM 2.0 is left out: its signature already covers every claim
+  if (CredentialFormat.LdpVc === apiFormat && 'v2' !== version && 'v2.0' !== credentialVersion) {
+    // Right after the base context, so the definitions of the template's own context take precedence
+    context.splice(1, 0, buildLdpVcClaimsContext(typeName, payloadCopy, templateRecord.id));
+  }
   const proofType = resolveVcdm2LdpProofType(credentialRequest, templateRecord, apiFormat, credentialVersion);
 
   const wrappedPayload: Record<string, any> = {

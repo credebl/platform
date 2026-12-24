@@ -2,7 +2,7 @@
 import { BadRequestException, UnprocessableEntityException } from '@nestjs/common';
 import { credential_templates, SignerOption } from '@prisma/client';
 import { CredentialFormat, Vcdm2LdpProofType } from '@credebl/enum/enum';
-import { VC_CONTEXT_V1, VC_CONTEXT_V2, VCVersion } from '@credebl/common/vc';
+import { ISSUER_DEPENDENT_VOCAB, VC_CONTEXT_V1, VC_CONTEXT_V2, VCVersion } from '@credebl/common/vc';
 import { SdJwtTemplate } from '../../interfaces/oid4vc-template.interfaces';
 import { ISignerOption, SignerMethodOption } from '../../interfaces/oid4vc-issuer-sessions.interfaces';
 import {
@@ -188,5 +188,37 @@ describe('buildCredentialOfferPayload proofType for VCDM 2.0 ldp_vc', () => {
   it('rejects a stored template proofType the agent does not support', () => {
     const t = template(CredentialFormat.LdpVc, 'ecdsa-sd-2023');
     expect(() => build(t, offer(t, 'v2.0'))).toThrow(UnprocessableEntityException);
+  });
+});
+
+describe('buildCredentialOfferPayload signed claims of VCDM 1.1 ldp_vc', () => {
+  const VOCAB = { '@vocab': ISSUER_DEPENDENT_VOCAB };
+  const contextOf = (record: credential_templates, credentialVersion?: 'v2.0'): unknown => {
+    const [credential] = build(record, offer(record, credentialVersion)).credentials;
+    return (credential.payload as Record<string, unknown>)['@context'];
+  };
+
+  it('defines the claims for templates stored without a version or context', () => {
+    expect(contextOf(template(CredentialFormat.LdpVc))).toEqual([VC_CONTEXT_V1, VOCAB]);
+    expect(contextOf(template(CredentialFormat.LdpVc, undefined, 'v1.1'))).toEqual([VC_CONTEXT_V1, VOCAB]);
+  });
+
+  it('lets the context of the template take precedence', () => {
+    const record = template(CredentialFormat.LdpVc);
+    record.attributes = { ...(record.attributes as object), context: [VC_CONTEXT_V1, SCHEMA_URL] };
+    expect(contextOf(record)).toEqual([VC_CONTEXT_V1, VOCAB, SCHEMA_URL]);
+  });
+
+  it('leaves VCDM 2.0 ldp_vc and JWT credentials as they are', () => {
+    expect(contextOf(template(CredentialFormat.LdpVc, undefined, 'v2'))).toEqual([VC_CONTEXT_V2]);
+    expect(contextOf(template(CredentialFormat.LdpVc), 'v2.0')).toEqual([VC_CONTEXT_V1]);
+    expect(contextOf(template(CredentialFormat.JwtVcJsonLd))).toEqual([VC_CONTEXT_V1]);
+  });
+
+  it('rejects a claim name that would not be signed', () => {
+    const record = template(CredentialFormat.LdpVc);
+    const dto = offer(record);
+    dto.credentials[0].payload = { '@note': 'x' };
+    expect(() => build(record, dto)).toThrow(UnprocessableEntityException);
   });
 });

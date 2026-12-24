@@ -246,7 +246,7 @@ describe('Oid4vcIssuanceService.revokeCredential', () => {
     expect(allocator.markCredentialAllocationsRevokedByEntries).not.toHaveBeenCalled();
   });
 
-  it('fails and records the whole session as revoked when the agent does not report a selective revoke', async () => {
+  it('fails and records the whole session as revoked when the agent does not support selective revoke', async () => {
     const { service, allocator, natsCall } = setup();
     allocator.getCredentialAllocations.mockResolvedValue(rows);
     // An agent without selective revoke ignores the entries and revokes the whole session.
@@ -256,6 +256,18 @@ describe('Oid4vcIssuanceService.revokeCredential', () => {
       error: expect.objectContaining({ statusCode: 500 })
     });
     expect(allocator.markCredentialAllocationsRevoked).toHaveBeenCalledWith(ORG, SESSION);
+    expect(allocator.markCredentialAllocationsRevokedByEntries).not.toHaveBeenCalled();
+  });
+
+  it('fails and marks nothing when the outcome of the revoke is unknown', async () => {
+    const { service, allocator, natsCall } = setup();
+    allocator.getCredentialAllocations.mockResolvedValue(rows);
+    natsCall.mockResolvedValue({ response: '' });
+
+    await expect(service.revokeCredential(SESSION, ORG, [{ listId: LIST, index: 1 }])).rejects.toMatchObject({
+      error: expect.objectContaining({ statusCode: 500 })
+    });
+    expect(allocator.markCredentialAllocationsRevoked).not.toHaveBeenCalled();
     expect(allocator.markCredentialAllocationsRevokedByEntries).not.toHaveBeenCalled();
   });
 
@@ -271,6 +283,34 @@ describe('Oid4vcIssuanceService.revokeCredential', () => {
       { listId: LIST, index: 1 },
       { listId: LIST, index: 2 }
     ]);
+    expect(allocator.markCredentialAllocationsRevoked).not.toHaveBeenCalled();
+  });
+
+  it('fails and marks only the confirmed entries when the agent reports fewer than were selected', async () => {
+    const { service, allocator, natsCall } = setup();
+    allocator.getCredentialAllocations.mockResolvedValue(rows);
+    natsCall.mockResolvedValue({ response: agentRevoked(1) });
+
+    await expect(
+      service.revokeCredential(SESSION, ORG, [
+        { listId: LIST, index: 1 },
+        { listId: LIST, index: 2 }
+      ])
+    ).rejects.toMatchObject({ error: expect.objectContaining({ statusCode: 500 }) });
+    const confirmed = [{ listId: LIST, index: 1 }];
+    expect(allocator.markCredentialAllocationsRevokedByEntries).toHaveBeenCalledWith(ORG, SESSION, confirmed);
+    expect(allocator.markCredentialAllocationsRevoked).not.toHaveBeenCalled();
+  });
+
+  it('fails and marks nothing when the agent reports an empty list', async () => {
+    const { service, allocator, natsCall } = setup();
+    allocator.getCredentialAllocations.mockResolvedValue(rows);
+    natsCall.mockResolvedValue({ response: agentRevoked() });
+
+    await expect(service.revokeCredential(SESSION, ORG, [{ listId: LIST, index: 1 }])).rejects.toMatchObject({
+      error: expect.objectContaining({ statusCode: 500 })
+    });
+    expect(allocator.markCredentialAllocationsRevokedByEntries).not.toHaveBeenCalled();
     expect(allocator.markCredentialAllocationsRevoked).not.toHaveBeenCalled();
   });
 

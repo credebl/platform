@@ -66,22 +66,36 @@ function safeJsonParse(text: string): unknown {
 }
 
 /**
- * The entries an agent reports in its revoke response (`{ revoked: [{ listId, index, ... }] }`), or undefined
- * when the response has no such list: an agent without selective revoke answers with a message only.
+ * What an agent's revoke response says it did:
+ * - `entries`: the status list entries it reports as revoked (`{ revoked: [{ listId, index, ... }] }`);
+ * - `legacy`: a message without a `revoked` list, the answer of an agent without selective revoke, which revokes
+ *   every credential of the session;
+ * - `unknown`: anything else, so what was revoked is not known.
  */
-export function agentRevokedEntries(response: unknown): StatusListEntry[] | undefined {
+export type AgentRevokeReport =
+  | { kind: 'entries'; entries: StatusListEntry[] }
+  | { kind: 'legacy' }
+  | { kind: 'unknown' };
+
+export function agentRevokeReport(response: unknown): AgentRevokeReport {
   const body = 'string' === typeof response ? safeJsonParse(response) : response;
-  const revoked = (body as { revoked?: unknown } | null | undefined)?.revoked;
+  if (!body || 'object' !== typeof body || Array.isArray(body)) {
+    return { kind: 'unknown' };
+  }
+  const { message, revoked } = body as { message?: unknown; revoked?: unknown };
+  if (revoked === undefined) {
+    return 'string' === typeof message ? { kind: 'legacy' } : { kind: 'unknown' };
+  }
   if (!Array.isArray(revoked)) {
-    return undefined;
+    return { kind: 'unknown' };
   }
   const entries: StatusListEntry[] = [];
   for (const item of revoked) {
     const { listId, index } = (item ?? {}) as { listId?: unknown; index?: unknown };
     if ('string' !== typeof listId || !Number.isInteger(index)) {
-      return undefined;
+      return { kind: 'unknown' };
     }
     entries.push({ listId, index: index as number });
   }
-  return entries;
+  return { kind: 'entries', entries };
 }

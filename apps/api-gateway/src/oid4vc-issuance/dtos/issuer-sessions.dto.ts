@@ -22,7 +22,6 @@ import {
   IsDate,
   IsBoolean,
   ArrayNotEmpty,
-  ArrayMaxSize,
   IsUUID,
   IsEnum
 } from 'class-validator';
@@ -175,19 +174,44 @@ export class StatusListEntryDto {
   index: number;
 }
 
-/** Most status list entries one revoke request may select. */
-export const MAX_REVOKE_ENTRIES = 100;
+const DEFAULT_REVOKE_MAX_ENTRIES = 100;
+
+/** Most status list entries one revoke request may select: REVOKE_MAX_ENTRIES, or 100 when it is not a positive integer. */
+function revokeMaxEntries(): number {
+  const configured = Number(process.env.REVOKE_MAX_ENTRIES);
+  return Number.isInteger(configured) && 0 < configured ? configured : DEFAULT_REVOKE_MAX_ENTRIES;
+}
+
+/** Like ArrayMaxSize, but reads the limit per request: this file is loaded before main.ts loads .env. */
+function MaxRevokeEntries(validationOptions?: ValidationOptions): PropertyDecorator {
+  return function (object: object, propertyName: string): void {
+    registerDecorator({
+      name: 'maxRevokeEntries',
+      target: object.constructor,
+      propertyName,
+      options: validationOptions,
+      validator: {
+        validate(value: unknown): boolean {
+          return Array.isArray(value) && value.length <= revokeMaxEntries();
+        },
+        defaultMessage(): string {
+          return `$property must contain no more than ${revokeMaxEntries()} elements`;
+        }
+      }
+    });
+  };
+}
 
 export class RevokeCredentialDto {
   @ApiPropertyOptional({
     type: [StatusListEntryDto],
     description:
-      'The credentials of the session to revoke, by status list entry (at most 100). Leave out to revoke every credential of the session.'
+      'The credentials of the session to revoke, by status list entry (at most REVOKE_MAX_ENTRIES, 100 by default). Leave out to revoke every credential of the session.'
   })
   @IsOptional()
   @IsArray()
   @ArrayNotEmpty()
-  @ArrayMaxSize(MAX_REVOKE_ENTRIES)
+  @MaxRevokeEntries()
   @ValidateNested({ each: true })
   @Type(() => StatusListEntryDto)
   entries?: StatusListEntryDto[];

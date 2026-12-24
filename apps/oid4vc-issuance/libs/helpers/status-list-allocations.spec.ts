@@ -1,4 +1,4 @@
-import { agentRevokedEntries, buildStatusListAllocations, withStatusListAllocations } from './status-list-allocations';
+import { agentRevokeReport, buildStatusListAllocations, withStatusListAllocations } from './status-list-allocations';
 
 describe('status list allocations of an offer', () => {
   const host = process.env.STATUS_LIST_HOST;
@@ -52,7 +52,7 @@ describe('status list allocations of an offer', () => {
   });
 });
 
-describe('entries an agent reports as revoked', () => {
+describe('what an agent reports for a revoke', () => {
   const listId = '8f14e45f-ceea-467a-9a3b-1c2d3e4f5a6b';
 
   it('reads listId and index of each reported entry, from an object or a JSON string', () => {
@@ -60,18 +60,28 @@ describe('entries an agent reports as revoked', () => {
       message: 'ok',
       revoked: [{ credentialSupportedId: 'ldp', listId, index: 4, mechanism: 'bitstring' }]
     };
+    const expected = { kind: 'entries', entries: [{ listId, index: 4 }] };
 
-    expect(agentRevokedEntries(body)).toEqual([{ listId, index: 4 }]);
-    expect(agentRevokedEntries(JSON.stringify(body))).toEqual([{ listId, index: 4 }]);
+    expect(agentRevokeReport(body)).toEqual(expected);
+    expect(agentRevokeReport(JSON.stringify(body))).toEqual(expected);
+  });
+
+  it('reads an empty revoked list as entries, not as a revoke of the session', () => {
+    expect(agentRevokeReport({ message: 'ok', revoked: [] })).toEqual({ kind: 'entries', entries: [] });
+  });
+
+  it('recognises the answer of an agent without selective revoke', () => {
+    expect(agentRevokeReport({ message: 'Credentials in session revoked successfully' })).toEqual({ kind: 'legacy' });
   });
 
   it.each([
-    ['an agent without selective revoke', { message: 'Credentials in session revoked successfully' }],
     ['an empty response', ''],
     ['text that is not JSON', 'revoked'],
     ['no response', undefined],
-    ['a malformed entry', { revoked: [{ listId, index: '4' }] }]
-  ])('reports nothing for %s', (_, response) => {
-    expect(agentRevokedEntries(response)).toBeUndefined();
+    ['an object without a message', {}],
+    ['a revoked value that is not a list', { message: 'ok', revoked: 'all' }],
+    ['a malformed entry', { message: 'ok', revoked: [{ listId, index: '4' }] }]
+  ])('reports an unknown outcome for %s', (_, response) => {
+    expect(agentRevokeReport(response)).toEqual({ kind: 'unknown' });
   });
 });

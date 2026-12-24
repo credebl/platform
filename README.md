@@ -152,7 +152,7 @@ Configure environment variables in `.env` before you start the API Gateway.
 
 #### API gateway JWT verification
 
-The API gateway derives the trusted token issuer, JWKS endpoint, and allowed audiences only from configuration — never from unverified token claims. It enforces `iss`, `aud`, and `RS256` on every request, and requires a valid platform session (`sid`) for user tokens.
+The API gateway derives the trusted token issuer, JWKS endpoint, and allowed audiences only from configuration — never from unverified token claims. It enforces `iss`, `aud`, and `RS256` on every request. The web/API strategy additionally requires a valid platform session (`sid`) for user tokens (service-account tokens are exempt); the mobile strategy (`mobile-jwt`) verifies `azp` instead of `sid` and does not check a platform session.
 
 **Environment defaults (no change needed for standard Keycloak deployments):**
 
@@ -168,7 +168,7 @@ Startup is fail-closed: the gateway will not boot unless a trusted issuer can be
 
 1. **Make sure access tokens include an `aud` claim (most common breaking change).**
    The gateway rejects tokens with a missing or unrecognised `aud` (`401 jwt audience invalid`). Environment variables can change the _allowed_ list, but cannot disable audience verification — if your realm currently omits `aud`, Keycloak must be updated to emit it.
-   - In Keycloak Admin Console, go to **Client scopes → `account` → Mappers** and make sure the built-in `audience` mapper is enabled (adds `account` to access tokens), and that the `account` scope is assigned as a **Default** client scope to every client whose tokens reach the gateway. Alternatively, for each client go to **Clients → `<client>` → Client scopes → `<client>-dedicated` → Add mapper → Audience**, set **Included Client Audience** (e.g. `credeblClient`, `adeyaClient`, `adminClient`) or **Included Custom Audience** (e.g. `account`), and enable **Add to access token**.
+   - In Keycloak Admin Console, check **Client scopes → `roles` → Mappers** for the built-in `Audience resolve` mapper (`oidc-audience-resolve-mapper`, with **Add to access token** enabled) and ensure the `roles` scope is assigned as a **Default** client scope to every client whose tokens reach the gateway. In the standard CREDEBL realm this is what adds `account` (and other role-client audiences) to access tokens; realms with an `account` client scope may instead use its default `audience` mapper. For a deterministic audience value, for each client go to **Clients → `<client>` → Client scopes → `<client>-dedicated` → Add mapper → Audience**, set **Included Client Audience** (e.g. `credeblClient`, `adeyaClient`, `adminClient`) or **Included Custom Audience** (e.g. `account`), and enable **Add to access token**.
    - Apply this to all token sources: web/login client, admin client (`ADMIN_KEYCLOAK_ID`), mobile client (`KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID`), and service-account / `client_credentials` clients such as `KEYCLOAK_MANAGEMENT_CLIENT_ID`.
    - If your realm already issues a different fixed `aud` value (for example `credebl-api`), set `JWT_AUDIENCE` and `JWT_MOBILE_AUDIENCE` to that value (comma-separated if multiple). Setting either override _replaces_ the default audience list, so include every value your tokens carry.
    - Example `kcadm.sh` mapper for a client:
@@ -199,12 +199,12 @@ Startup is fail-closed: the gateway will not boot unless a trusted issuer can be
 
 4. **Preserve standard claims required by the gateway.**
    Custom protocol mappers must not strip `iss`, `aud`, `sub`, `exp`, `sid`, `azp`, `client_id`, `gty`, `resource_access`, `ecosystem_access`, or `email`:
-   - User tokens must carry `sid` and the session must exist in the user service database (created via `/auth/signin`). Service-account / `client_credentials` tokens are exempt from `sid`.
-   - Mobile (`mobile-jwt`) tokens must have `azp` equal to `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`).
-   - Ensure NATS, the user service, and the database are healthy — `sid` validation calls `check-session-details` over NATS.
+   - Web/API user tokens must carry `sid` and the session must exist in the user service database (created via `/auth/signin`). Service-account / `client_credentials` tokens are exempt from `sid`.
+   - Mobile (`mobile-jwt`) tokens must have `azp` equal to `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`); this strategy does not validate `sid` or the platform session.
+   - Ensure NATS, the user service, and the database are healthy — web/API `sid` validation calls `check-session-details` over NATS.
 
 5. **Verify after rollout.**
-   Decode a freshly issued access token and check `alg`, `iss`, `aud`, `sid` (user tokens), and `azp` (mobile), then call a protected route (for example `GET /users/profile` with a user token and `GET /platform/ledgers` with a service token). Common 401 causes: `jwt audience invalid` (missing/unallowed `aud`), `JWT issuer is not trusted` (`iss` not in trusted list), JWKS fetch failure, missing session for `sid`, or mobile `azp` mismatch.
+   Decode a freshly issued access token and check `alg`, `iss`, `aud`, `sid` (web/API user tokens), and `azp` (mobile), then call a protected route (for example `GET /users/profile` with a user token and `GET /platform/ledgers` with a service token). Common 401 causes: `jwt audience invalid` (missing/unallowed `aud`), `JWT issuer is not trusted` (`iss` not in trusted list), JWKS fetch failure, missing session for `sid` (web/API), or mobile `azp` mismatch.
 
 ### • Running the API Gateway
 ### • Running the API Gateway

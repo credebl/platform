@@ -150,6 +150,18 @@ npm install
 
 Configure environment variables in `.env` before you start the API Gateway.
 
+#### API gateway JWT verification
+
+The API gateway derives the trusted token issuer, JWKS endpoint, and allowed audiences only from configuration — never from unverified token claims.
+
+- **Existing deployments keep working without config changes.** By default the trusted issuer is `${KEYCLOAK_DOMAIN}/realms/${KEYCLOAK_REALM}` (trailing slash on `KEYCLOAK_DOMAIN` is handled automatically), JWKS is fetched from `${issuer}/protocol/openid-connect/certs`, and allowed audiences default to `account` plus `KEYCLOAK_MANAGEMENT_CLIENT_ID`, `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID`, and `ADMIN_KEYCLOAK_ID`.
+- **Split-host / public-issuer deployments:** set `JWT_TRUSTED_ISSUERS` to the comma-separated trusted `iss` value(s) (for example `http://keycloak:8080/realms/credebl-platform` or a public URL). When the JWKS endpoint the gateway can reach differs from the issuer-derived URL, set `KEYCLOAK_JWKS_URI` to that reachable JWKS endpoint.
+- **Audience overrides:** `JWT_AUDIENCE` and `JWT_MOBILE_AUDIENCE` optionally override the comma-separated allowed audiences for the regular and mobile strategies.
+- **Compatibility:** `KEYCLOAK_ISSUER` is accepted as a legacy single-issuer fallback when `JWT_TRUSTED_ISSUERS` is not set. `JWT_TRUSTED_ISSUERS` takes precedence.
+
+If the issuer produced by your sign-in service does not match a configured trusted issuer, tokens will be rejected with 401 (this is intentional; misconfiguring the issuer would re-open issuer-spoofing).
+
+### • Running the API Gateway
 ### • Running the API Gateway
 
 You can optionally use the `--watch` flag during development/testing.

@@ -18,9 +18,10 @@ node_modules/
 # Logs
 *.log
 
-# Docs and references not needed in images
+# Docs, deployment manifests and references not needed in images
 openspec/
 docs/
+deploy/
 /*.md
 
 # Local tooling and git hooks (the .claude dir can hold full worktree checkouts)

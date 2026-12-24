@@ -186,6 +186,10 @@ Deploy `agent-service` and `agent-provisioning` together: ledger JSON is now pas
 
 Every NATS microservice can expose `GET /health/live` and `GET /health/ready` on a separate HTTP port, for container health checks and uptime monitors. Set `HEALTH_PORT` for the service to enable it (off by default). Readiness returns `503` when NATS, the database or (issuance, notification) Redis is unreachable. See [docs/microservice-health-endpoints.md](docs/microservice-health-endpoints.md).
 
+### • Database connections
+
+Each service keeps its own Postgres connection pool, sized from the CPUs it sees unless `connection_limit` is set in `POOL_DATABASE_URL`. Without a limit, one deployment can exceed Postgres's `max_connections`. See [docs/database-connections.md](docs/database-connections.md) for the recommended value and the sizing rule.
+
 ## Testing
 
 Tests are written with [Jest](https://jestjs.io) and run via pnpm (the repo's package manager):

@@ -152,26 +152,48 @@ Configure environment variables in `.env` before you start the API Gateway.
 
 #### API gateway JWT verification
 
-The API gateway derives the trusted token issuer, JWKS endpoint, and allowed audiences only from configuration — never from unverified token claims. It enforces `iss`, `aud`, and `RS256` on every request. The web/API strategy additionally requires a valid platform session (`sid`) for user tokens (service-account tokens are exempt); the mobile strategy (`mobile-jwt`) verifies `azp` instead of `sid` and does not check a platform session.
+The API gateway (`apps/api-gateway/src/authz/keycloak-jwt.config.ts`, `jwt.strategy.ts`, `mobile-jwt.strategy.ts`) validates every bearer token against configuration only — never against an unverified token claim. Startup is fail-closed: if no trusted issuer can be derived, the gateway will not boot.
 
-**Environment defaults (no change needed for standard Keycloak deployments):**
+| Check         | Where enforced                                                 | What must be true                                                                                                                 |
+| ------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Signature     | `secretOrKeyProvider` (JWKS, `cache: true`, 5 requests/minute) | Signed with the active RSA key from `${trustedIssuer}/protocol/openid-connect/certs` (or `KEYCLOAK_JWKS_URI`); `alg: RS256` only  |
+| Issuer        | `issuer` + `createJwtSecretProvider`                           | `iss` exactly matches a configured trusted issuer (or `${issuer}/`); unverified `iss` is only a lookup key into that allowlist    |
+| Audience      | `audience` (top-level `passport-jwt` option)                   | `aud` is **present** and intersects the allowed list; no env var disables this                                                    |
+| User session  | `JwtStrategy.validate`                                         | User tokens need `sid` plus a matching session in the user-service DB (created by `POST /auth/signin`); service tokens are exempt |
+| Service token | `JwtStrategy.isServiceToken`                                   | `gty: client_credentials`, or a non-UUID `client_id` claim, identifies a service token                                            |
+| Mobile client | `MobileJwtStrategy.validate`                                   | `azp` equals `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`); no `sid`/session check                                |
 
-- Trusted issuer: `${KEYCLOAK_DOMAIN}/realms/${KEYCLOAK_REALM}` (trailing slash on `KEYCLOAK_DOMAIN` is handled automatically).
-- JWKS URI: `${issuer}/protocol/openid-connect/certs`.
-- Allowed `aud` (web/API): `account`, `KEYCLOAK_MANAGEMENT_CLIENT_ID`, `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID`, `ADMIN_KEYCLOAK_ID`.
-- Allowed `aud` (mobile strategy, `mobile-jwt`): `account`, `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (fallback `adeyaClient`), plus anything in `JWT_AUDIENCE`.
-- Overrides: `JWT_TRUSTED_ISSUERS` (comma-separated trusted `iss` values), `KEYCLOAK_JWKS_URI`, `JWT_AUDIENCE`, `JWT_MOBILE_AUDIENCE`. Setting `JWT_AUDIENCE` also extends the mobile allowance unless `JWT_MOBILE_AUDIENCE` is set. `KEYCLOAK_ISSUER` is a legacy single-issuer fallback used only when `JWT_TRUSTED_ISSUERS` is unset (`JWT_TRUSTED_ISSUERS` takes precedence).
+##### Step-by-step configuration for Keycloak and the gateway
 
-Startup is fail-closed: the gateway will not boot unless a trusted issuer can be derived from `JWT_TRUSTED_ISSUERS`, `KEYCLOAK_ISSUER`, or `KEYCLOAK_DOMAIN` + `KEYCLOAK_REALM`.
+Follow these steps in order for any new or existing CREDEBL realm. Examples use realm `credebl-platform` and a gateway `.env`; substitute your own realm, hostnames, and client IDs.
 
-##### DevOps checklist for existing Keycloak deployments
+**Step 1 — Align the issuer (`iss`) and signing key**
 
-1. **Make sure access tokens include an `aud` claim (most common breaking change).**
-   The gateway rejects tokens with a missing or unrecognised `aud` (`401 jwt audience invalid`). Environment variables can change the _allowed_ list, but cannot disable audience verification — if your realm currently omits `aud`, Keycloak must be updated to emit it.
-   - In Keycloak Admin Console, check **Client scopes → `roles` → Mappers** for the built-in `Audience resolve` mapper (`oidc-audience-resolve-mapper`, with **Add to access token** enabled) and ensure the `roles` scope is assigned as a **Default** client scope to every client whose tokens reach the gateway. In the standard CREDEBL realm this is what adds `account` (and other role-client audiences) to access tokens; realms with an `account` client scope may instead use its default `audience` mapper. For a deterministic audience value, for each client go to **Clients → `<client>` → Client scopes → `<client>-dedicated` → Add mapper → Audience**, set **Included Client Audience** (e.g. `credeblClient`, `adeyaClient`, `adminClient`) or **Included Custom Audience** (e.g. `account`), and enable **Add to access token**.
-   - Apply this to all token sources: web/login client, admin client (`ADMIN_KEYCLOAK_ID`), mobile client (`KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID`), and service-account / `client_credentials` clients such as `KEYCLOAK_MANAGEMENT_CLIENT_ID`.
-   - If your realm already issues a different fixed `aud` value (for example `credebl-api`), set `JWT_AUDIENCE` and `JWT_MOBILE_AUDIENCE` to that value (comma-separated if multiple). Setting either override _replaces_ the default audience list, so include every value your tokens carry.
-   - Example `kcadm.sh` mapper for a client:
+1. In Keycloak, pin the frontend hostname that should appear in token `iss`: set `KC_HOSTNAME` (e.g. `https://auth.example.com`) on the Keycloak server, or **Realm settings → General → Frontend URL** for the realm. Keycloak then issues `iss` as `<hostname>/realms/<realm>`. With `KC_HOSTNAME_STRICT=false`, `iss` follows the request's `Host` header, so tokens obtained via different hostnames (for example an internal Docker hostname vs. a public URL) carry different issuers.
+2. In **Realm settings → Keys**, confirm the active key uses algorithm `RS256` (Keycloak's default RSA key). The gateway rejects `HS256`, `ES256`, and any other algorithm.
+3. Obtain a token from Keycloak and decode its payload to see the exact `iss` value:
+
+   ```bash
+   export TOKEN='<access-token>'
+   python3 -c 'import base64, json, os; p = os.environ["TOKEN"].split(".")[1]; print(json.dumps(json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4))), indent=2))'
+   ```
+
+4. In the gateway `.env`, set the trusted issuer to that exact `iss` URL:
+   - Standard deployment: `KEYCLOAK_DOMAIN=https://auth.example.com/` and `KEYCLOAK_REALM=credebl-platform` yield `https://auth.example.com/realms/credebl-platform` automatically (trailing slash on `KEYCLOAK_DOMAIN` is handled).
+   - If tokens can carry more than one issuer (for example a public `https://auth.example.com/realms/credebl-platform` and an internal `http://keycloak:8080/realms/credebl-platform`), set `JWT_TRUSTED_ISSUERS` to the comma-separated list. It takes precedence over `KEYCLOAK_ISSUER` and `KEYCLOAK_DOMAIN` + `KEYCLOAK_REALM`.
+   - Issuers must be absolute `http(s)` URLs without credentials, query strings, or fragments. Do **not** put an attacker-controlled hostname in this list.
+5. Check that the gateway can reach JWKS at `${issuer}/protocol/openid-connect/certs` (through firewalls/proxies; for `https`, trust the TLS CA). In split-host deployments where the issuer hostname is not reachable from the gateway, set `KEYCLOAK_JWKS_URI` to the reachable JWKS endpoint of the **same realm** (e.g. `http://keycloak:8080/realms/credebl-platform/protocol/openid-connect/certs`). Never point it at another realm or an untrusted key source. Avoid strict proxy rate limiting on that path (JWKS fetching is limited to 5 requests/minute per gateway instance).
+
+**Step 2 — Make access tokens include an allowed `aud` claim (required)**
+
+Because the gateway passes `audience` to `passport-jwt`, a token with no `aud` fails with `401` (`jwt audience invalid`). Environment variables can change the _allowed_ list, but cannot turn audience verification off, so Keycloak must emit `aud`.
+
+1. In **Client scopes → `roles` → Mappers**, open the built-in **`Audience resolve`** mapper (`oidc-audience-resolve-mapper`) and make sure **Add to access token** is enabled. This is the mapper that adds `account` (and role-client audiences such as `realm-management`) in the standard CREDEBL realm.
+2. For every client whose tokens reach the gateway — web/login client, `ADMIN_KEYCLOAK_ID`, `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID`, `KEYCLOAK_MANAGEMENT_CLIENT_ID`, and organization/service-account clients — open **Clients → `<client>` → Client scopes** and confirm `roles` is in **Default client scopes** (so `Audience resolve` runs for both user and service-account tokens).
+3. For a deterministic audience that does not depend on role mappings, add an **Audience** protocol mapper to the client's dedicated scope (or to a shared client scope assigned as **Default**):
+   - **Clients → `<client>` → Client scopes → `<client>-dedicated` → Add mapper → Audience**
+   - Set **Included Custom Audience** to `account`, or **Included Client Audience** to the client ID your gateway expects (`credeblClient`, `adeyaClient`, `adminClient`), and enable **Add to access token**.
+   - Equivalent `kcadm.sh` example (adds `account` to `credeblClient` access tokens):
      ```bash
      CLIENT_UUID=$(kcadm.sh get clients -r credebl-platform -q clientId=credeblClient --fields id --format csv --noquotes)
      kcadm.sh create clients/$CLIENT_UUID/protocol-mappers/models -r credebl-platform -f - <<'EOF'
@@ -189,22 +211,64 @@ Startup is fail-closed: the gateway will not boot unless a trusted issuer can be
      }
      EOF
      ```
+4. Check the resulting `aud` against the gateway defaults:
+   - **Web/API strategy (`jwt`)**: `account`, `KEYCLOAK_MANAGEMENT_CLIENT_ID`, `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID`, `ADMIN_KEYCLOAK_ID`.
+   - **Mobile strategy (`mobile-jwt`)**: `account`, `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (fallback `adeyaClient`), plus anything in `JWT_AUDIENCE`.
+   - If your realm already emits a different fixed `aud` (for example `credebl-api`), set `JWT_AUDIENCE` and `JWT_MOBILE_AUDIENCE` to that exact value (comma-separated if multiple). Setting either override _replaces_ the default list, so include every value your tokens carry.
 
-2. **Align the token issuer (`iss`) with the gateway's trusted issuers.**
-   Keycloak sets `iss` from the hostname used when obtaining the token (`KC_HOSTNAME` / `hostname` setting). If clients reach Keycloak on a different host than the gateway's `KEYCLOAK_DOMAIN` (for example public `https://auth.example.com` vs internal `http://keycloak:8080`), either set `JWT_TRUSTED_ISSUERS` to the exact `iss` URL(s) in tokens (comma-separated), or align `KC_HOSTNAME` and `KEYCLOAK_DOMAIN` so they produce the same issuer.
-   When the gateway cannot fetch JWKS from the issuer URL, set `KEYCLOAK_JWKS_URI` to a reachable JWKS endpoint for the **same realm** (e.g. `http://localhost:8080/realms/credebl-platform/protocol/openid-connect/certs`). Never point it at a different realm or untrusted key source.
+**Step 3 — Keep the other claims the gateway relies on**
 
-3. **Keep RS256 signing and a reachable JWKS endpoint.**
-   The gateway only accepts `alg: RS256` (Keycloak's default). Ensure the realm's active signing key is RSA (Realm settings → Keys) and that the gateway can reach the JWKS URL through firewalls/proxies (and trusts its TLS CA for https). JWKS responses are cached and rate-limited to 5 requests/minute per gateway instance, so avoid strict proxy rate limiting on that path.
+Do not remove or rename these claims in custom protocol mappers:
 
-4. **Preserve standard claims required by the gateway.**
-   Custom protocol mappers must not strip `iss`, `aud`, `sub`, `exp`, `sid`, `azp`, `client_id`, `gty`, `resource_access`, `ecosystem_access`, or `email`:
-   - Web/API user tokens must carry `sid` and the session must exist in the user service database (created via `/auth/signin`). Service-account / `client_credentials` tokens are exempt from `sid`.
-   - Mobile (`mobile-jwt`) tokens must have `azp` equal to `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`); this strategy does not validate `sid` or the platform session.
-   - Ensure NATS, the user service, and the database are healthy — web/API `sid` validation calls `check-session-details` over NATS.
+- `sub`, `exp`, `iss`, `aud` — verified by `passport-jwt` on every request.
+- `sid` — user tokens must carry it and the session must exist in the user-service DB; the gateway checks it over NATS (`check-session-details`). Issue user tokens through `POST /auth/signin` so the session is recorded; a token obtained directly from Keycloak has a `sid` but no platform session and will get `401`.
+- `client_id` (or `gty: client_credentials`) — used to recognise service tokens, which are exempt from `sid`, and by `ClientAccessGuard` / `UserAccessGuard`. In the standard realm the built-in **`Client ID`** mapper (`oidc-usersessionmodel-note-mapper`, claim `client_id`) provides this on service-account tokens; keep it enabled on service-account clients. A UUID `client_id` is treated as an organization client, not a service token.
+- `azp` — required on mobile tokens, must equal `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`); otherwise `mobile-jwt` returns `401 Authorization header contains an invalid token`.
+- `email`, `resource_access`, `ecosystem_access` — used for user lookup and role guards (`OrgRolesGuard`, `EcosystemRolesGuard`). Preserve the `ecosystem_access` mapper on the `profile` scope and client, and the `roles` scope mappers that produce `resource_access`.
 
-5. **Verify after rollout.**
-   Decode a freshly issued access token and check `alg`, `iss`, `aud`, `sid` (web/API user tokens), and `azp` (mobile), then call a protected route (for example `GET /users/profile` with a user token and `GET /platform/ledgers` with a service token). Common 401 causes: `jwt audience invalid` (missing/unallowed `aud`), `JWT issuer is not trusted` (`iss` not in trusted list), JWKS fetch failure, missing session for `sid` (web/API), or mobile `azp` mismatch.
+**Step 4 — Review gateway environment overrides**
+
+Only set these if your deployment differs from the defaults in Steps 1–2 (see `.env.demo`):
+
+```dotenv
+# Trusted issuer(s): comma-separated exact `iss` URLs from Step 1.
+JWT_TRUSTED_ISSUERS=https://auth.example.com/realms/credebl-platform,http://keycloak:8080/realms/credebl-platform
+# Only when the gateway cannot fetch JWKS from the issuer URL above.
+KEYCLOAK_JWKS_URI=http://keycloak:8080/realms/credebl-platform/protocol/openid-connect/certs
+# Only when Keycloak emits custom audiences not in the defaults (replaces defaults).
+JWT_AUDIENCE=credebl-api,account
+JWT_MOBILE_AUDIENCE=credebl-api,account
+```
+
+`KEYCLOAK_ISSUER` is still accepted as a legacy single-issuer fallback when `JWT_TRUSTED_ISSUERS` is unset; `JWT_TRUSTED_ISSUERS` takes precedence.
+
+**Step 5 — Verify after rollout**
+
+1. Fetch a service-account token (`client_credentials`) for `KEYCLOAK_MANAGEMENT_CLIENT_ID` and decode it: confirm `alg: RS256`, `iss` in `JWT_TRUSTED_ISSUERS` (or derived issuer), an allowed `aud`, and `client_id` (non-UUID). Call a protected route:
+
+   ```bash
+   curl -i -H "Authorization: Bearer $SERVICE_TOKEN" http://<gateway-host>:<port>/platform/ledgers
+   # Expect HTTP 200
+   ```
+
+2. Sign in a user via the gateway (`POST /auth/signin`), decode the returned access token: confirm `iss`, an allowed `aud`, and `sid`. Call a user route:
+
+   ```bash
+   curl -i -H "Authorization: Bearer $USER_TOKEN" http://<gateway-host>:<port>/users/profile
+   # Expect HTTP 200
+   ```
+
+3. For mobile (`mobile-jwt`), confirm `azp` equals `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`) and `aud` is allowed by `JWT_MOBILE_AUDIENCE` defaults/override.
+
+If a request returns `401`, check the decoded token against this table:
+
+| Symptom                                                    | Fix                                                                                                                               |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `JWT issuer is not trusted` / `jwt issuer invalid`         | Add the token's exact `iss` to `JWT_TRUSTED_ISSUERS` (or align `KC_HOSTNAME` / `KEYCLOAK_DOMAIN`)                                 |
+| `jwt audience invalid`                                     | Enable the Step 2 audience mapper (and `roles` default scope), or add the token's `aud` to `JWT_AUDIENCE` / `JWT_MOBILE_AUDIENCE` |
+| `JWT signing key not found` / JWKS fetch error             | Verify `KEYCLOAK_JWKS_URI` (same realm), network/proxy access, and the realm's active RSA signing key                             |
+| `401` on a user token with valid signature                 | Missing `sid` or no session in the user DB (issue via `/auth/signin`; check NATS, user service, and DB)                           |
+| `Authorization header contains an invalid token` on mobile | `azp` does not match `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`)                                                |
 
 ### • Running the API Gateway
 ### • Running the API Gateway

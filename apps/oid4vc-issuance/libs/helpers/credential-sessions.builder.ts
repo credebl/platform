@@ -6,7 +6,7 @@ import {
   GetAllCredentialOffer,
   ISignerOption
 } from '../../interfaces/oid4vc-issuer-sessions.interfaces';
-import { CredentialFormat } from '@credebl/enum/enum';
+import { CredentialFormat, Vcdm2LdpProofType } from '@credebl/enum/enum';
 import {
   CredentialAttribute,
   MdocTemplate,
@@ -16,6 +16,14 @@ import { BadRequestException, NotFoundException, UnprocessableEntityException } 
 import { ResponseMessages } from '@credebl/common/response-messages';
 import { X509CertificateRecord } from '@credebl/common/interfaces/x509.interface';
 import { dateToSeconds } from '@credebl/common/date-only';
+import {
+  buildClaimsContext,
+  buildCredentialContext,
+  CredentialContextEntry,
+  getTemplateVcVersion,
+  isSameDataModel,
+  VCVersion
+} from '@credebl/common/vc';
 import { checkMdocIssuance } from './mdoc-preflight';
 
 /* ============================================================================
@@ -50,8 +58,10 @@ export interface CredentialRequestDtoLike {
   templateId: string;
   payload: Record<string, unknown>;
   validityInfo?: validityInfo;
+  version?: VCVersion;
   // disclosureFrame?: DisclosureFrame;
   credentialVersion?: 'v1.0' | 'v2.0';
+  proofType?: Vcdm2LdpProofType;
 }
 
 export interface CreateOidcCredentialOfferDtoLike {
@@ -93,6 +103,8 @@ export interface BuiltCredential {
   format: CredentialFormat;
   payload: Record<string, unknown>;
   disclosureFrame?: DisclosureFrame;
+  /** Proof of a VCDM 2.0 ldp_vc credential; left out, the agent signs eddsa-jcs-2022 */
+  proofType?: Vcdm2LdpProofType;
   statusListDetails?: {
     listId: string;
     index: number;
@@ -485,11 +497,52 @@ function buildMdocCredential(
   };
 }
 
+const PROOF_TYPE_SCOPE_ERROR =
+  'proofType is only supported for VCDM 2.0 ldp_vc credentials (template vcVersion v2 or offer credentialVersion v2.0)';
+
+/**
+ * Proof of a VCDM 2.0 ldp_vc credential: the offered credential's proofType, else its template's. The credential is
+ * VCDM 2.0 when its template's vcVersion is v2 or the offer's credentialVersion is v2.0. Asking for a proofType on
+ * anything else is rejected, while a template's proofType is ignored for VCDM 1.1 credentials (the agent picks
+ * Ed25519Signature2018/2020 from the issuer key).
+ */
+export function resolveVcdm2LdpProofType(
+  credentialRequest: CredentialRequestDtoLike,
+  templateRecord: CredentialTemplateRecord,
+  apiFormat: CredentialFormat,
+  credentialVersion?: 'v1.0' | 'v2.0'
+): Vcdm2LdpProofType | undefined {
+  const isVcdm2 = 'v2.0' === credentialVersion || 'v2' === getTemplateVcVersion(templateRecord.attributes ?? undefined);
+  const isVcdm2LdpVc = CredentialFormat.LdpVc === apiFormat && isVcdm2;
+  if (credentialRequest.proofType && !isVcdm2LdpVc) {
+    throw new BadRequestException(`${PROOF_TYPE_SCOPE_ERROR} (template ${templateRecord.id})`);
+  }
+  if (!isVcdm2LdpVc) {
+    return undefined;
+  }
+  const templateProofType = (templateRecord.attributes as { proofType?: unknown } | null)?.proofType;
+  if (templateProofType && !Object.values(Vcdm2LdpProofType).includes(templateProofType as Vcdm2LdpProofType)) {
+    throw new UnprocessableEntityException(
+      `Template ${templateRecord.id} has an unsupported proofType "${String(templateProofType)}"`
+    );
+  }
+  return credentialRequest.proofType ?? (templateProofType as Vcdm2LdpProofType | undefined);
+}
+
+function buildLdpVcClaimsContext(typeName: string, payload: unknown, templateId: string): CredentialContextEntry {
+  try {
+    return buildClaimsContext(typeName, payload);
+  } catch (error) {
+    throw new UnprocessableEntityException(`${(error as Error).message} (template ${templateId})`);
+  }
+}
+
 function buildJwtVcJsonLdCredential(
   credentialRequest: CredentialRequestDtoLike,
   templateRecord: CredentialTemplateRecord,
   signerOptions: ISignerOption[],
-  activeCertificateDetails?: X509CertificateRecord[]
+  activeCertificateDetails?: X509CertificateRecord[],
+  credentialVersion?: 'v1.0' | 'v2.0'
 ): BuiltCredential {
   const payloadCopy = { ...(credentialRequest.payload as Record<string, unknown>) };
 
@@ -566,27 +619,24 @@ function buildJwtVcJsonLdCredential(
     typeName = templateRecord.name.replace(/\s+/g, '');
   }
 
-  const templateContext = (templateRecord.attributes as any)?.context;
-  const context = Array.isArray(templateContext) ? [...templateContext] : ['https://www.w3.org/2018/credentials/v1'];
-  const requiredContextUrl = 'https://www.w3.org/2018/credentials/v1';
-  const normalizeUrlForComparison = (value: unknown): string | null => {
-    if ('string' !== typeof value) {
-      return null;
-    }
-    try {
-      return new URL(value).toString();
-    } catch {
-      return null;
-    }
-  };
-  const normalizedRequiredContext = normalizeUrlForComparison(requiredContextUrl);
-  const hasRequiredContext = context.some(
-    (ctx) => null !== normalizedRequiredContext && normalizeUrlForComparison(ctx) === normalizedRequiredContext
-  );
+  const jsonLdTemplate = templateRecord.attributes as SdJwtTemplate | undefined;
+  const templateContext = jsonLdTemplate?.context;
+  const version: VCVersion = getTemplateVcVersion(jsonLdTemplate);
 
-  if (!hasRequiredContext) {
-    context.unshift(requiredContextUrl);
+  // `version` is an optional guard; v1 and v1.1 produce the same credential shape
+  if (credentialRequest.version && !isSameDataModel(credentialRequest.version, version)) {
+    throw new UnprocessableEntityException(
+      `Credential version "${credentialRequest.version}" does not match the version "${version}" configured in template ${templateRecord.id}`
+    );
   }
+
+  const context = buildCredentialContext(templateContext, version);
+  // An offer upgraded to VCDM 2.0 is left out: its signature already covers every claim
+  if (CredentialFormat.LdpVc === apiFormat && 'v2' !== version && 'v2.0' !== credentialVersion) {
+    // Right after the base context, so the definitions of the template's own context take precedence
+    context.splice(1, 0, buildLdpVcClaimsContext(typeName, payloadCopy, templateRecord.id));
+  }
+  const proofType = resolveVcdm2LdpProofType(credentialRequest, templateRecord, apiFormat, credentialVersion);
 
   const wrappedPayload: Record<string, any> = {
     '@context': context,
@@ -602,16 +652,24 @@ function buildJwtVcJsonLdCredential(
   }
 
   if (credentialRequest.validityInfo) {
-    wrappedPayload.issuanceDate = new Date(credentialRequest.validityInfo.validFrom).toISOString();
-    wrappedPayload.expirationDate = new Date(credentialRequest.validityInfo.validUntil).toISOString();
+    const validFrom = new Date(credentialRequest.validityInfo.validFrom).toISOString();
+    const validUntil = new Date(credentialRequest.validityInfo.validUntil).toISOString();
+    if ('v2' === version) {
+      wrappedPayload.validFrom = validFrom;
+      wrappedPayload.validUntil = validUntil;
+    } else {
+      wrappedPayload.issuanceDate = validFrom;
+      wrappedPayload.expirationDate = validUntil;
+    }
   } else {
-    wrappedPayload.issuanceDate = new Date().toISOString();
+    wrappedPayload['v2' === version ? 'validFrom' : 'issuanceDate'] = new Date().toISOString();
   }
 
   return {
     credentialSupportedId,
     signerOptions: templateSignerOption ? templateSignerOption : undefined,
     format: apiFormat,
+    ...(proofType ? { proofType } : {}),
     payload: wrappedPayload
   };
 }
@@ -646,11 +704,20 @@ export function buildCredentialOfferPayload(
 
     const templateFormat = (templateRecord as any).format ?? 'dc+sd-jwt';
     const apiFormat = mapDbFormatToApiFormat(templateFormat);
+    if (credentialRequest.proofType && apiFormat !== CredentialFormat.LdpVc) {
+      throw new BadRequestException(`${PROOF_TYPE_SCOPE_ERROR} (template ${templateRecord.id})`);
+    }
     if (apiFormat === CredentialFormat.SdJwtVc) {
       return buildSdJwtCredential(credentialRequest, templateRecord, signerOptions, activeCertificateDetails);
     }
     if (apiFormat === CredentialFormat.JwtVcJsonLd || apiFormat === CredentialFormat.LdpVc) {
-      return buildJwtVcJsonLdCredential(credentialRequest, templateRecord, signerOptions, activeCertificateDetails);
+      return buildJwtVcJsonLdCredential(
+        credentialRequest,
+        templateRecord,
+        signerOptions,
+        activeCertificateDetails,
+        dto.credentialVersion
+      );
     }
     if (apiFormat === CredentialFormat.Mdoc) {
       return buildMdocCredential(credentialRequest, templateRecord, signerOptions, activeCertificateDetails);

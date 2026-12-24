@@ -35,14 +35,18 @@ import {
   IssuerResponse,
   IssuerUpdation
 } from '../interfaces/oid4vc-issuance.interfaces';
-import { CreateCredentialTemplate, UpdateCredentialTemplate } from '../interfaces/oid4vc-template.interfaces';
+import {
+  CreateCredentialTemplate,
+  SdJwtTemplate,
+  UpdateCredentialTemplate
+} from '../interfaces/oid4vc-template.interfaces';
+import { applyTemplateVcVersion, isJsonLdTemplateFormat } from '../libs/helpers/template-version';
+import { DEFAULT_VC_VERSION, getTemplateVcVersion } from '@credebl/common/vc';
 import {
   accessTokenSignerKeyType,
   batchCredentialIssuanceDefault,
   credentialConfigurationsSupported,
-  dpopSigningAlgValuesSupported,
-  CREDENTIALS_CONTEXT_V1_URL,
-  CREDENTIALS_CONTEXT_V2_URL
+  dpopSigningAlgValuesSupported
 } from '../constant/issuance';
 import { uuidRegex } from '@credebl/common/common.constant';
 import {
@@ -413,6 +417,13 @@ export class Oid4vcIssuanceService {
     }
   }
 
+  /** A template's proofType is the proof of its VCDM 2.0 ldp_vc credentials, so other formats can't have one. */
+  private assertProofTypeFormat(format: CredentialFormat, template?: object): void {
+    if (template && 'proofType' in template && template.proofType && CredentialFormat.LdpVc !== format) {
+      throw new BadRequestException(`proofType is only supported for ldp_vc templates, not ${format}`);
+    }
+  }
+
   async createTemplate(
     credentialTemplate: CreateCredentialTemplate,
     orgId: string,
@@ -422,14 +433,9 @@ export class Oid4vcIssuanceService {
       //TODO: add revert mechanism if agent call fails
       const { name, description, format, canBeRevoked, appearance, signerOption, noticeUrl } = credentialTemplate;
 
-      if (
-        (format === CredentialFormat.JwtVcJsonLd || format === CredentialFormat.LdpVc) &&
-        'schemaUrl' in credentialTemplate.template &&
-        credentialTemplate.template.schemaUrl
-      ) {
-        credentialTemplate.template.context = [CREDENTIALS_CONTEXT_V1_URL, credentialTemplate.template.schemaUrl];
-      }
+      credentialTemplate.template = applyTemplateVcVersion(format, credentialTemplate.template);
 
+      this.assertProofTypeFormat(format, credentialTemplate.template);
       await this.validateTemplateAgainstSchema(format, credentialTemplate.template, orgId);
 
       const checkNameExist = await this.oid4vcIssuanceRepository.getTemplateByNameForIssuer(name, issuerId);
@@ -517,16 +523,17 @@ export class Oid4vcIssuanceService {
       };
       const { name, description, format, canBeRevoked, appearance, signerOption, noticeUrl } = normalized;
 
-      if (
-        normalized.template &&
-        ((format || template.format) === CredentialFormat.JwtVcJsonLd ||
-          (format || template.format) === CredentialFormat.LdpVc) &&
-        'schemaUrl' in normalized.template &&
-        normalized.template.schemaUrl
-      ) {
-        normalized.template.context = [CREDENTIALS_CONTEXT_V1_URL, normalized.template.schemaUrl];
+      const effectiveFormat = format || template.format;
+      // An update without vcVersion keeps the version the template was created with
+      const storedVcVersion = isJsonLdTemplateFormat(template.format)
+        ? getTemplateVcVersion(template.attributes as unknown as SdJwtTemplate)
+        : DEFAULT_VC_VERSION;
+
+      if (normalized.template) {
+        normalized.template = applyTemplateVcVersion(effectiveFormat, normalized.template, storedVcVersion);
       }
 
+      this.assertProofTypeFormat((format || template.format) as CredentialFormat, normalized.template);
       if (normalized.template && (format || template.format)) {
         await this.validateTemplateAgainstSchema(format || template.format, normalized.template, orgId);
       }

@@ -271,7 +271,6 @@ If a request returns `401`, check the decoded token against this table:
 | `Authorization header contains an invalid token` on mobile | `azp` does not match `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`)                                                |
 
 ### • Running the API Gateway
-### • Running the API Gateway
 
 You can optionally use the `--watch` flag during development/testing.
 

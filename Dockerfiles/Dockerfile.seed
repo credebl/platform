@@ -36,7 +36,7 @@ RUN /app/node_modules/.bin/prisma generate
 # Stage 3: Create the final image
 FROM node:26-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 RUN apk update && apk upgrade && apk add --no-cache \
-    postgresql-client \
+    postgresql18-client \
     openssl \
     && rm -rf /var/cache/apk/* \
     && addgroup -g 1001 -S nodejs \

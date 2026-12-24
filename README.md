@@ -32,7 +32,7 @@ docker run --name credebl-postgres \
   -e POSTGRES_PASSWORD=changeme \
   -e POSTGRES_DB=credebl \
   -v credebl_pgdata:/var/lib/postgresql/data \
-  -d postgres:16
+  -d postgres:18.7-alpine
 ```
 
 ### • Run Prisma to Generate Database Schema

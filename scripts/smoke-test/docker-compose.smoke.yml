@@ -11,7 +11,7 @@ x-app: &app
 services:
   postgres:
     container_name: smoke-postgres
-    image: postgres:16
+    image: postgres:18.7-alpine
     env_file: [./.env.smoke]   # POSTGRES_PASSWORD is generated per run by make-env.py
     environment:
       POSTGRES_USER: postgres

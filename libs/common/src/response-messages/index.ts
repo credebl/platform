@@ -627,7 +627,8 @@ export const ResponseMessages = {
     },
     error: {
       notFound: 'Notification record not found.',
-      invalidUrl: 'Invalid URL'
+      invalidUrl: 'Invalid URL',
+      conflict: 'A notification webhook is already registered for this organization'
     }
   },
   holderNotification: {

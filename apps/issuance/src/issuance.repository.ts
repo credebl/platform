@@ -572,6 +572,17 @@ export class IssuanceRepository {
       throw error;
     }
   }
+
+  async isFileDataIssued(id: string): Promise<boolean> {
+    try {
+      const row = await this.prisma.file_data.findUnique({ where: { id }, select: { status: true } });
+      return true === row?.status;
+    } catch (error) {
+      this.logger.error(`[isFileDataIssued] - error: ${JSON.stringify(error)}`);
+      throw error;
+    }
+  }
+
   async deleteFileDataByJobId(jobId: string): Promise<file_data> {
     try {
       if (jobId) {

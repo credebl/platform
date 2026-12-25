@@ -2025,67 +2025,11 @@ export class IssuanceService {
     fileUploadData.createDateTime = new Date();
     fileUploadData.referenceId = jobDetails?.credential_data?.email_identifier;
     fileUploadData.jobId = jobDetails.id;
-    const { orgId } = jobDetails;
-
-    let prettyVc;
     let isErrorOccurred = false;
     try {
-      const agentDetails = await this.issuanceRepository.getAgentEndPoint(orgId);
-      const { organisation, orgDid } = agentDetails;
-      let oobIssuancepayload;
-      if (jobDetails.credentialType === SchemaType.INDY) {
-        oobIssuancepayload = {
-          credentialDefinitionId: jobDetails.credentialDefinitionId,
-          orgId: jobDetails.orgId,
-          label: organisation?.name,
-          attributes: [],
-          emailId: jobDetails?.credential_data?.email_identifier,
-          credentialType: IssueCredentialType.INDY,
-          isReuseConnection: true
-        };
-        for (const key in jobDetails?.credential_data) {
-          if (jobDetails.credential_data.hasOwnProperty(key) && TemplateIdentifier.EMAIL_COLUMN !== key) {
-            const value = jobDetails?.credential_data[key];
-            oobIssuancepayload.attributes.push({ name: key, value });
-          }
-        }
-      } else if (jobDetails.credentialType === SchemaType.W3C_Schema) {
-        const schemaDetails = await this.issuanceRepository.getSchemaDetailsBySchemaIdentifier(
-          jobDetails.schemaLedgerId
-        );
-        const { name, schemaLedgerId } = schemaDetails;
-        const JsonldCredentialDetails: IJsonldCredential = {
-          schemaName: name,
-          schemaLedgerId,
-          credentialData: jobDetails.credential_data,
-          orgDid,
-          orgId,
-          isReuseConnection: true
-        };
-
-        prettyVc = {
-          certificate: jobDetails?.certificate,
-          size: jobDetails?.size,
-          orientation: jobDetails?.orientation,
-          height: jobDetails?.height,
-          width: jobDetails?.width
-        };
-
-        oobIssuancepayload = await createOobJsonldIssuancePayload(JsonldCredentialDetails, prettyVc);
-        oobIssuancepayload.isValidateSchema = jobDetails?.isValidateSchema;
-      }
-
       // Bull runs a row again if the service stopped before the job was closed: do not send a second offer for it
-      const oobCredentials =
-        (await this.issuanceRepository.isFileDataIssued(jobDetails.id)) ||
-        (await this.outOfBandCredentialOffer(
-          oobIssuancepayload,
-          jobDetails?.platformName,
-          jobDetails?.organizationLogoUrl,
-          prettyVc
-        ));
-      if (oobCredentials) {
-        await this.issuanceRepository.deleteFileDataByJobId(jobDetails.id);
+      if (!(await this.issuanceRepository.isFileDataIssued(jobDetails.id))) {
+        await this.sendBulkRowOffer(jobDetails);
       }
     } catch (error) {
       this.logger.error(`error in issuanceBulkCredential for data : ${JSON.stringify(error)}`);
@@ -2161,6 +2105,63 @@ export class IssuanceService {
       throw error;
     }
     return true;
+  }
+
+  private async sendBulkRowOffer(jobDetails: IQueuePayload): Promise<void> {
+    const { orgId } = jobDetails;
+    let prettyVc;
+    const agentDetails = await this.issuanceRepository.getAgentEndPoint(orgId);
+    const { organisation, orgDid } = agentDetails;
+    let oobIssuancepayload;
+    if (jobDetails.credentialType === SchemaType.INDY) {
+      oobIssuancepayload = {
+        credentialDefinitionId: jobDetails.credentialDefinitionId,
+        orgId: jobDetails.orgId,
+        label: organisation?.name,
+        attributes: [],
+        emailId: jobDetails?.credential_data?.email_identifier,
+        credentialType: IssueCredentialType.INDY,
+        isReuseConnection: true
+      };
+      for (const key in jobDetails?.credential_data) {
+        if (jobDetails.credential_data.hasOwnProperty(key) && TemplateIdentifier.EMAIL_COLUMN !== key) {
+          const value = jobDetails?.credential_data[key];
+          oobIssuancepayload.attributes.push({ name: key, value });
+        }
+      }
+    } else if (jobDetails.credentialType === SchemaType.W3C_Schema) {
+      const schemaDetails = await this.issuanceRepository.getSchemaDetailsBySchemaIdentifier(jobDetails.schemaLedgerId);
+      const { name, schemaLedgerId } = schemaDetails;
+      const JsonldCredentialDetails: IJsonldCredential = {
+        schemaName: name,
+        schemaLedgerId,
+        credentialData: jobDetails.credential_data,
+        orgDid,
+        orgId,
+        isReuseConnection: true
+      };
+
+      prettyVc = {
+        certificate: jobDetails?.certificate,
+        size: jobDetails?.size,
+        orientation: jobDetails?.orientation,
+        height: jobDetails?.height,
+        width: jobDetails?.width
+      };
+
+      oobIssuancepayload = await createOobJsonldIssuancePayload(JsonldCredentialDetails, prettyVc);
+      oobIssuancepayload.isValidateSchema = jobDetails?.isValidateSchema;
+    }
+
+    const oobCredentials = await this.outOfBandCredentialOffer(
+      oobIssuancepayload,
+      jobDetails?.platformName,
+      jobDetails?.organizationLogoUrl,
+      prettyVc
+    );
+    if (oobCredentials) {
+      await this.issuanceRepository.deleteFileDataByJobId(jobDetails.id);
+    }
   }
 
   private isLastProcessedRow({ jobId, id, totalJobs }: IQueuePayload): boolean {

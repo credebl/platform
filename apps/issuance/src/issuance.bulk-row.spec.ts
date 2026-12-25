@@ -119,6 +119,21 @@ describe('Bulk issuance rows', () => {
     expect(repository.updateFileUploadDetails).not.toHaveBeenCalled();
   });
 
+  it('keeps an issued row successful when it runs again while the agent lookup and the database update would fail', async () => {
+    const { service, repository, offer } = build();
+    repository.isFileDataIssued.mockResolvedValueOnce(true);
+    repository.getAgentEndPoint.mockRejectedValue(new Error('no agent'));
+    repository.deleteFileDataByJobId.mockRejectedValue(new Error('database down'));
+
+    await service.processIssuanceData(row('a', 1));
+
+    expect(offer).not.toHaveBeenCalled();
+    expect(repository.updateFileUploadData).toHaveBeenCalledWith(
+      expect.objectContaining({ jobId: 'a', isError: false })
+    );
+    expect(repository.updateFileUploadDetails).toHaveBeenCalledTimes(1);
+  });
+
   it('records the row as failed and still closes the file when the agent lookup fails', async () => {
     const { service, repository, offer } = build();
     repository.getAgentEndPoint.mockRejectedValueOnce(new Error('no agent'));

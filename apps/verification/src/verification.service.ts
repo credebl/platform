@@ -28,6 +28,7 @@ import { ATTRIBUTE_NAME_REGEX, CommonConstants } from '@credebl/common/common.co
 import { RecordType, agent_invitations, org_agents, organisation, presentations, user } from '@prisma/client';
 import { AutoAccept, VerificationProcessState } from '@credebl/enum/enum';
 import { decryptSecretAsync } from '@credebl/common/crypto.helper';
+import { OrgRoles } from 'libs/org-roles/enums';
 import { ResponseMessages } from '@credebl/common/response-messages';
 import * as QRCode from 'qrcode';
 import { OutOfBandVerification } from '../templates/out-of-band-verification.template';
@@ -54,6 +55,9 @@ import { ISchemaDetail } from '@credebl/common/interfaces/schema.interface';
 import { NATSClient } from '@credebl/common/NATSClient';
 import { EmailService } from '@credebl/common/email.service';
 
+// Roles that receive a holder's address from the values stored encrypted
+const EMAIL_READER_ROLES: string[] = [OrgRoles.OWNER, OrgRoles.ADMIN, OrgRoles.VERIFIER];
+
 @Injectable()
 export class VerificationService {
   private readonly logger = new Logger('VerificationService');
@@ -74,13 +78,18 @@ export class VerificationService {
 
   /**
    * `presentations.emailId` holds either a plain address (saved when the proof request was emailed) or one
-   * encrypted with CRYPTO_PRIVATE_KEY. Clients do not hold that key, so encrypted values are decrypted here.
+   * encrypted with CRYPTO_PRIVATE_KEY. Clients do not hold that key, so encrypted values are decrypted here,
+   * for the roles allowed to see them.
    */
-  private async readStoredEmail(value: string): Promise<string> {
+  private async readStoredEmail(value: string, canDecrypt: boolean): Promise<string> {
     // `v2:` is the current format, `U2FsdGVkX1` is the base64 header of the legacy CryptoJS one.
     // Ciphertext never contains `@`, so a plain address that happens to start the same way is kept.
     if (value?.includes('@') || (!value?.startsWith('v2:') && !value?.startsWith('U2FsdGVkX1'))) {
       return value;
+    }
+
+    if (!canDecrypt) {
+      return 'Not Available';
     }
 
     try {
@@ -89,6 +98,21 @@ export class VerificationService {
       this.logger.warn('[readStoredEmail] - stored email could not be decrypted, check CRYPTO_PRIVATE_KEY');
       return 'Not Available';
     }
+  }
+
+  // Reads the roles from the same places as OrgRolesGuard in the API gateway
+  private isEmailReader(user: IUserRequest, orgId: string): boolean {
+    // eslint-disable-next-line camelcase -- the claim name in the access token
+    const { resource_access: resourceAccess, userOrgRoles } = user as IUserRequest & {
+      resource_access?: Record<string, { roles: string[] }>;
+      userOrgRoles?: { orgId: string; orgRole: { name: string } }[];
+    };
+    const roles =
+      resourceAccess?.[orgId]?.roles ??
+      userOrgRoles?.filter((item) => item.orgId === orgId).map((item) => item.orgRole.name) ??
+      [];
+
+    return roles.some((role) => EMAIL_READER_ROLES.includes(role));
   }
 
   /**
@@ -113,13 +137,15 @@ export class VerificationService {
 
       const getSchemaDetails = await this._getSchemaAndOrganizationDetails(schemaIds);
 
+      const canDecryptEmail = this.isEmailReader(user, orgId);
+
       const proofDetails = await Promise.all(
         getProofRequestsList.proofRequestsList.map(async (proofRequest) => {
           const schemaDetail = getSchemaDetails.find((schema) => schema.schemaLedgerId === proofRequest.schemaId);
 
           return {
             ...proofRequest,
-            emailId: await this.readStoredEmail(proofRequest.emailId),
+            emailId: await this.readStoredEmail(proofRequest.emailId, canDecryptEmail),
             schemaName: schemaDetail ? schemaDetail?.name : '',
             issuanceEntity: schemaDetail ? schemaDetail?.['organisation']?.name : ''
           };

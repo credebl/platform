@@ -6,5 +6,5 @@ Address open dependency and code-scanning alerts. Advisories for `aws-sdk` v2 an
 
 Upgrade notes:
 
-- `GET /orgs/{orgId}/proofs` now returns `emailId` decrypted. Clients that decrypted it themselves should use the value as returned.
+- `GET /orgs/{orgId}/proofs` now returns a stored encrypted `emailId` decrypted to organisation owners, admins and verifiers, and as `Not Available` to other roles. Clients that decrypted it themselves should use the value as returned.
 - Values written after the upgrade cannot be read by earlier releases, so rolling back is not supported, and old and new services should not run side by side.

@@ -96,3 +96,29 @@ describe('proof_signing_alg_values_supported', () => {
     expect(proofAlgs(config)).toEqual(['ES256', 'EdDSA']);
   });
 });
+
+describe('ldp_vc VCDM version', () => {
+  const signingAlgs = (config: Record<string, { credential_signing_alg_values_supported: unknown }>): unknown =>
+    Object.values(config)[0].credential_signing_alg_values_supported;
+
+  it('advertises the Data Integrity cryptosuite and the v2 context for v2 templates', () => {
+    const config = buildLdpVcCredentialConfig('Test', { ...baseTemplate, vcVersion: 'v2' } as never);
+    expect(signingAlgs(config)).toEqual(['eddsa-jcs-2022']);
+    expect(Object.values(config)[0].credential_definition?.['@context']).toContain(
+      'https://www.w3.org/ns/credentials/v2'
+    );
+  });
+
+  it.each(['eddsa-jcs-2022', 'Ed25519Signature2018', 'Ed25519Signature2020'])(
+    'advertises the proofType %s chosen on a v2 template',
+    (proofType) => {
+      const config = buildLdpVcCredentialConfig('Test', { ...baseTemplate, vcVersion: 'v2', proofType } as never);
+      expect(signingAlgs(config)).toEqual([proofType]);
+    }
+  );
+
+  it('advertises the Ed25519 signature suites, and no JWS algorithm, for v1.1 templates', () => {
+    const config = buildLdpVcCredentialConfig('Test', { ...baseTemplate, vcVersion: 'v1.1' } as never);
+    expect(signingAlgs(config)).toEqual(['Ed25519Signature2018', 'Ed25519Signature2020']);
+  });
+});

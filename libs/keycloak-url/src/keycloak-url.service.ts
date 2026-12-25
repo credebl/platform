@@ -9,7 +9,7 @@ export class KeycloakUrlService {
   }
 
   async getUserByUsernameURL(realm: string, username: string): Promise<string> {
-    return `${process.env.KEYCLOAK_DOMAIN}admin/realms/${realm}/users?username=${username}`;
+    return `${process.env.KEYCLOAK_DOMAIN}admin/realms/${realm}/users?username=${encodeURIComponent(username)}&exact=true`;
   }
 
   async GetUserInfoURL(realm: string, userid: string): Promise<string> {

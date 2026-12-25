@@ -18,7 +18,13 @@ import {
 import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { SignerOption } from '@prisma/client';
-import { AttributeType, CredentialFormat, SUPPORTED_HOLDER_BINDING_METHODS } from '@credebl/enum/enum';
+import { DEFAULT_VC_VERSION, SUPPORTED_VC_VERSIONS, VCVersion } from '@credebl/common/vc';
+import {
+  AttributeType,
+  CredentialFormat,
+  SUPPORTED_HOLDER_BINDING_METHODS,
+  Vcdm2LdpProofType
+} from '@credebl/enum/enum';
 
 class CredentialAttributeDisplayDto {
   @ApiPropertyOptional({ example: 'First Name' })
@@ -206,6 +212,16 @@ export class SdJwtTemplateDto {
   schemaUrl?: string;
 
   @ApiPropertyOptional({
+    enum: SUPPORTED_VC_VERSIONS,
+    default: DEFAULT_VC_VERSION,
+    description:
+      'W3C VC Data Model version for "jwt_vc_json-ld" and "ldp_vc" templates. When omitted, a new template uses v1.1 and an updated template keeps its current version.'
+  })
+  @IsOptional()
+  @IsIn(SUPPORTED_VC_VERSIONS, { message: 'vcVersion must be one of v1, v1.1, v2' })
+  vcVersion?: VCVersion;
+
+  @ApiPropertyOptional({
     type: [String],
     enum: SUPPORTED_HOLDER_BINDING_METHODS,
     example: ['did:key', 'did:web'],
@@ -217,6 +233,16 @@ export class SdJwtTemplateDto {
   @ArrayNotEmpty()
   @IsIn(SUPPORTED_HOLDER_BINDING_METHODS, { each: true })
   cryptographicBindingMethods?: string[];
+
+  @ApiPropertyOptional({
+    enum: Vcdm2LdpProofType,
+    example: Vcdm2LdpProofType.EddsaJcs2022,
+    description:
+      'ldp_vc only: proof of the VCDM 2.0 credentials of this template (vcVersion v2, or offered with credentialVersion v2.0). eddsa-jcs-2022 (W3C Data Integrity, the default), Ed25519Signature2018 or Ed25519Signature2020 (needs an Ed25519VerificationKey2020 issuer key, e.g. a did:web). An offer can override it per credential. VCDM 1.1 offers keep Ed25519Signature2018/2020'
+  })
+  @IsOptional()
+  @IsEnum(Vcdm2LdpProofType)
+  proofType?: Vcdm2LdpProofType;
 
   @ApiProperty({
     type: 'array',

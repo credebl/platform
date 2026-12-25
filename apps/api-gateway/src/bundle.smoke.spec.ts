@@ -26,7 +26,12 @@ describeBundle('webpack production bundle — api-gateway', () => {
     OTEL_LOGGER_NAME: 'smoke',
     NATS_URL: 'nats://127.0.0.1:4222',
     NATS_SERVERS: 'nats://127.0.0.1:4222',
-    NATS_AUTH_TYPE: 'none'
+    NATS_AUTH_TYPE: 'none',
+    // JWT strategies validate config at construction (fail-closed). Provide a
+    // trusted issuer so the bundle can boot without real Keycloak.
+    KEYCLOAK_DOMAIN: process.env.KEYCLOAK_DOMAIN || 'http://localhost:8080',
+    KEYCLOAK_REALM: process.env.KEYCLOAK_REALM || 'credebl-platform',
+    KEYCLOAK_MANAGEMENT_CLIENT_ID: process.env.KEYCLOAK_MANAGEMENT_CLIENT_ID || 'credeblClient'
   };
 
   const runBundle = (): string => {

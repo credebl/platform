@@ -37,27 +37,33 @@ export class ClientRegistrationService {
       const url = await this.keycloakUrlService.createUserURL(realm);
       await this.commonService.httpPost(url, userDetails, this.getAuthHeader(token));
 
-      const getUserResponse = await this.commonService.httpGet(
-        await this.keycloakUrlService.getUserByUsernameURL(realm, userDetails.email),
-        this.getAuthHeader(token)
-      );
-      if (getUserResponse[0].username === userDetails.email || getUserResponse[1].username === userDetails.email) {
-        return { keycloakUserId: getUserResponse[0].id };
-      } else {
-        throw new NotFoundException(ResponseMessages.user.error.invalidKeycloakId);
-      }
+      return { keycloakUserId: await this.getKeycloakUserIdByUsername(realm, userDetails.email, token) };
     } catch (error) {
       this.logger.error(`error in keycloakUserRegistration in client-registration: ${JSON.stringify(error)}`);
       throw error;
     }
   }
 
-  async resetPasswordOfUser(user: CreateUserDto, realm: string, token: string): Promise<IFormattedResponse> {
-    const getUserResponse = await this.commonService.httpGet(
-      await this.keycloakUrlService.getUserByUsernameURL(realm, user.email),
+  /**
+   * Returns the ID of the user whose username equals the given one. Keycloak stores usernames in
+   * lower case, so the comparison ignores case.
+   */
+  private async getKeycloakUserIdByUsername(realm: string, username: string, token: string): Promise<string> {
+    const users = await this.commonService.httpGet(
+      await this.keycloakUrlService.getUserByUsernameURL(realm, username),
       this.getAuthHeader(token)
     );
-    const userid = getUserResponse[0].id;
+    const match = users?.find((user) => user.username?.toLowerCase() === username.toLowerCase());
+
+    if (!match) {
+      throw new NotFoundException(ResponseMessages.user.error.invalidKeycloakId);
+    }
+
+    return match.id;
+  }
+
+  async resetPasswordOfUser(user: CreateUserDto, realm: string, token: string): Promise<IFormattedResponse> {
+    const userid = await this.getKeycloakUserIdByUsername(realm, user.email, token);
 
     const passwordResponse = await this.resetPasswordOfKeycloakUser(realm, user.password, userid, token);
 
@@ -96,16 +102,12 @@ export class ClientRegistrationService {
       this.getAuthHeader(token)
     );
 
-    const getUserResponse = await this.commonService.httpGet(
-      await this.keycloakUrlService.getUserByUsernameURL(realm, user.email),
-      this.getAuthHeader(token)
-    );
-    const userid = getUserResponse[0].id;
+    const userid = await this.getKeycloakUserIdByUsername(realm, user.email, token);
 
     await this.resetPasswordOfKeycloakUser(realm, user.password, userid, token);
 
     return {
-      keycloakUserId: getUserResponse[0].id
+      keycloakUserId: userid
     };
   }
 

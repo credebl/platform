@@ -49,7 +49,7 @@ def main():
     db = f"postgresql://postgres:{db_password}@postgres:5432/credebl"
     values = {
         "POSTGRES_PASSWORD": db_password, "WALLET_STORAGE_PASSWORD": f"'{db_password}'",
-        "DATABASE_URL": f'"{db}"', "POOL_DATABASE_URL": f'"{db}"',
+        "DATABASE_URL": f'"{db}"', "POOL_DATABASE_URL": f'"{db}?connection_limit=3"',
         "WALLET_STORAGE_HOST": "postgres", "NATS_URL": "nats://nats:4222", "NATS_AUTH_TYPE": "none",
         "NOTIFICATION_NATS_AUTH_TYPE": "none", "REDIS_HOST": "redis", "REDIS_PORT": "6379",
         "API_ENDPOINT": "api-gateway:5000", "UPLOAD_LOGO_HOST": "api-gateway:5000",

@@ -746,8 +746,8 @@ export class IssuanceRepository {
         throw new ConflictException(errorMessage);
       }
 
-      return await this.prisma.$transaction(async (prisma) => {
-        const recordsToDelete = await this.prisma.credentials.findMany({
+      return await this.prisma.$transaction(async (tx) => {
+        const recordsToDelete = await tx.credentials.findMany({
           where: { orgId },
           select: {
             createDateTime: true,
@@ -759,7 +759,7 @@ export class IssuanceRepository {
           }
         });
 
-        const deleteResult = await prisma.credentials.deleteMany({
+        const deleteResult = await tx.credentials.deleteMany({
           where: { orgId }
         });
 

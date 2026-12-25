@@ -883,10 +883,10 @@ export class OrganizationRepository {
     ];
 
     try {
-      return await this.prisma.$transaction(async (prisma) => {
+      return await this.prisma.$transaction(async (tx) => {
         // Check for references in all tables in parallel
         const referenceCounts = await Promise.all(
-          tablesToCheck.map((table) => prisma[table].count({ where: { orgId: id } }))
+          tablesToCheck.map((table) => tx[table].count({ where: { orgId: id } }))
         );
 
         referenceCounts.forEach((count, index) => {
@@ -895,26 +895,26 @@ export class OrganizationRepository {
           }
         });
 
-        const deletedNotification = await prisma.notification.deleteMany({ where: { orgId: id } });
+        const deletedNotification = await tx.notification.deleteMany({ where: { orgId: id } });
 
-        const deletedUserActivity = await prisma.user_activity.deleteMany({ where: { orgId: id } });
+        const deletedUserActivity = await tx.user_activity.deleteMany({ where: { orgId: id } });
 
-        const deletedUserOrgRole = await prisma.user_org_roles.deleteMany({ where: { orgId: id } });
+        const deletedUserOrgRole = await tx.user_org_roles.deleteMany({ where: { orgId: id } });
 
-        const deletedOrgInvitations = await prisma.org_invitations.deleteMany({ where: { orgId: id } });
+        const deletedOrgInvitations = await tx.org_invitations.deleteMany({ where: { orgId: id } });
 
-        await this.prisma.schema.updateMany({
+        await tx.schema.updateMany({
           where: { orgId: id },
           data: { orgId: null }
         });
 
-        await this.prisma.credential_definition.updateMany({
+        await tx.credential_definition.updateMany({
           where: { orgId: id },
           data: { orgId: null }
         });
 
         // If no references are found, delete the organization
-        const deleteOrg = await prisma.organisation.delete({ where: { id } });
+        const deleteOrg = await tx.organisation.delete({ where: { id } });
 
         return { deletedUserActivity, deletedUserOrgRole, deletedOrgInvitations, deletedNotification, deleteOrg };
       });

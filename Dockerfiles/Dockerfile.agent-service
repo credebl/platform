@@ -1,5 +1,5 @@
 # Stage 1: Build the application
-FROM node:26-alpine3.25@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS build
+FROM node:26-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 RUN set -eux; \
     apk add --no-cache ca-certificates curl; \
     arch="$(apk --print-arch)"; \
@@ -29,7 +29,7 @@ RUN pnpm run build agent-service
 # `pnpm prune --prod` left the dev tooling (eslint, jest, typescript, webpack, ...) in node_modules in this
 # workspace (~220 MB), so the runtime tree is installed directly with --prod instead. `prisma` is a prod
 # dependency because every service runs `prisma migrate deploy` at startup.
-FROM node:26-alpine3.25@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS prod-deps
+FROM node:26-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS prod-deps
 RUN set -eux; \
     apk add --no-cache ca-certificates curl; \
     arch="$(apk --print-arch)"; \
@@ -56,7 +56,7 @@ WORKDIR /app/libs/prisma-service
 RUN /app/node_modules/.bin/prisma generate
 
 # Stage 3: Create the final image
-FROM node:26-alpine3.25@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
+FROM node:26-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 # agent-service does not shell out to aws/ssh/docker-compose. docker-cli (~31 MB) is kept only because
 # docker-compose.yml waits for agent-provisioning via `docker logs`. The previous toolchain
 # (docker + aws-cli + docker-compose + openssh) added ~500 MB.

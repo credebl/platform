@@ -395,6 +395,17 @@ export enum CredentialFormat {
   LdpVc = 'ldp_vc'
 }
 
+/**
+ * Proof of a VCDM 2.0 (credentialVersion 'v2.0') ldp_vc credential. The agent signs eddsa-jcs-2022 (a W3C Data
+ * Integrity proof) when none is given. All three need an Ed25519 issuer key; Ed25519Signature2020 needs an
+ * Ed25519VerificationKey2020 verification method, which Ed25519Signature2018 can't use.
+ */
+export enum Vcdm2LdpProofType {
+  EddsaJcs2022 = 'eddsa-jcs-2022',
+  Ed25519Signature2018 = 'Ed25519Signature2018',
+  Ed25519Signature2020 = 'Ed25519Signature2020'
+}
+
 export enum AttributeType {
   STRING = 'string',
   NUMBER = 'number',

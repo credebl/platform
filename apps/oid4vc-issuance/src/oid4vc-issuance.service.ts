@@ -35,14 +35,18 @@ import {
   IssuerResponse,
   IssuerUpdation
 } from '../interfaces/oid4vc-issuance.interfaces';
-import { CreateCredentialTemplate, UpdateCredentialTemplate } from '../interfaces/oid4vc-template.interfaces';
+import {
+  CreateCredentialTemplate,
+  SdJwtTemplate,
+  UpdateCredentialTemplate
+} from '../interfaces/oid4vc-template.interfaces';
+import { applyTemplateVcVersion, isJsonLdTemplateFormat } from '../libs/helpers/template-version';
+import { DEFAULT_VC_VERSION, getTemplateVcVersion } from '@credebl/common/vc';
 import {
   accessTokenSignerKeyType,
   batchCredentialIssuanceDefault,
   credentialConfigurationsSupported,
-  dpopSigningAlgValuesSupported,
-  CREDENTIALS_CONTEXT_V1_URL,
-  CREDENTIALS_CONTEXT_V2_URL
+  dpopSigningAlgValuesSupported
 } from '../constant/issuance';
 import { uuidRegex } from '@credebl/common/common.constant';
 import {
@@ -76,6 +80,14 @@ import {
 } from '../libs/helpers/reissue-offer';
 import { Oid4vcCredentialOfferWebhookPayload } from '../interfaces/oid4vc-wh-interfaces';
 import { ErrorHandler } from '@credebl/common';
+import {
+  buildStatusListAllocations,
+  StatusListEntry,
+  agentRevokeReport,
+  AgentRevokeReport,
+  statusListUriFor,
+  withStatusListAllocations
+} from '../libs/helpers/status-list-allocations';
 
 type CredentialDisplayItem = {
   logo?: { uri: string; alt_text?: string };
@@ -405,6 +417,13 @@ export class Oid4vcIssuanceService {
     }
   }
 
+  /** A template's proofType is the proof of its VCDM 2.0 ldp_vc credentials, so other formats can't have one. */
+  private assertProofTypeFormat(format: CredentialFormat, template?: object): void {
+    if (template && 'proofType' in template && template.proofType && CredentialFormat.LdpVc !== format) {
+      throw new BadRequestException(`proofType is only supported for ldp_vc templates, not ${format}`);
+    }
+  }
+
   async createTemplate(
     credentialTemplate: CreateCredentialTemplate,
     orgId: string,
@@ -414,14 +433,9 @@ export class Oid4vcIssuanceService {
       //TODO: add revert mechanism if agent call fails
       const { name, description, format, canBeRevoked, appearance, signerOption, noticeUrl } = credentialTemplate;
 
-      if (
-        (format === CredentialFormat.JwtVcJsonLd || format === CredentialFormat.LdpVc) &&
-        'schemaUrl' in credentialTemplate.template &&
-        credentialTemplate.template.schemaUrl
-      ) {
-        credentialTemplate.template.context = [CREDENTIALS_CONTEXT_V1_URL, credentialTemplate.template.schemaUrl];
-      }
+      credentialTemplate.template = applyTemplateVcVersion(format, credentialTemplate.template);
 
+      this.assertProofTypeFormat(format, credentialTemplate.template);
       await this.validateTemplateAgainstSchema(format, credentialTemplate.template, orgId);
 
       const checkNameExist = await this.oid4vcIssuanceRepository.getTemplateByNameForIssuer(name, issuerId);
@@ -509,16 +523,17 @@ export class Oid4vcIssuanceService {
       };
       const { name, description, format, canBeRevoked, appearance, signerOption, noticeUrl } = normalized;
 
-      if (
-        normalized.template &&
-        ((format || template.format) === CredentialFormat.JwtVcJsonLd ||
-          (format || template.format) === CredentialFormat.LdpVc) &&
-        'schemaUrl' in normalized.template &&
-        normalized.template.schemaUrl
-      ) {
-        normalized.template.context = [CREDENTIALS_CONTEXT_V1_URL, normalized.template.schemaUrl];
+      const effectiveFormat = format || template.format;
+      // An update without vcVersion keeps the version the template was created with
+      const storedVcVersion = isJsonLdTemplateFormat(template.format)
+        ? getTemplateVcVersion(template.attributes as unknown as SdJwtTemplate)
+        : DEFAULT_VC_VERSION;
+
+      if (normalized.template) {
+        normalized.template = applyTemplateVcVersion(effectiveFormat, normalized.template, storedVcVersion);
       }
 
+      this.assertProofTypeFormat((format || template.format) as CredentialFormat, normalized.template);
       if (normalized.template && (format || template.format)) {
         await this.validateTemplateAgainstSchema(format || template.format, normalized.template, orgId);
       }
@@ -826,7 +841,7 @@ export class Oid4vcIssuanceService {
       if (sessionId && createOidcCredentialOffer.isRevocable) {
         for (const cred of buildOidcCredentialOffer.credentials) {
           if (cred.statusListDetails) {
-            const statusListUri = `${process.env.STATUS_LIST_HOST}/status-lists/${cred.statusListDetails.listId}`;
+            const statusListUri = statusListUriFor(cred.statusListDetails.listId);
             await this.statusListAllocatorService.saveCredentialAllocation(
               orgId,
               `${sessionId}-${cred.statusListDetails.index}`,
@@ -839,6 +854,12 @@ export class Oid4vcIssuanceService {
         }
       }
 
+      if (createOidcCredentialOffer.isRevocable) {
+        return withStatusListAllocations(
+          createCredentialOfferOnAgent.response,
+          buildStatusListAllocations(buildOidcCredentialOffer.credentials)
+        );
+      }
       return createCredentialOfferOnAgent.response;
     } catch (error) {
       for (const alloc of newlyAllocatedIndices) {
@@ -957,7 +978,7 @@ export class Oid4vcIssuanceService {
       if (issuanceSessionId && oidcCredentialD2APayload.isRevocable) {
         for (const cred of oidcCredentialD2APayload.credentials) {
           if (cred.statusListDetails) {
-            const statusListUri = `${process.env.STATUS_LIST_HOST}/status-lists/${cred.statusListDetails.listId}`;
+            const statusListUri = statusListUriFor(cred.statusListDetails.listId);
             await this.statusListAllocatorService.saveCredentialAllocation(
               orgId,
               `${issuanceSessionId}-${cred.statusListDetails.index}`,
@@ -970,6 +991,12 @@ export class Oid4vcIssuanceService {
         }
       }
 
+      if (oidcCredentialD2APayload.isRevocable) {
+        return withStatusListAllocations(
+          createCredentialOfferOnAgent.response,
+          buildStatusListAllocations(oidcCredentialD2APayload.credentials)
+        );
+      }
       return createCredentialOfferOnAgent.response;
     } catch (error) {
       for (const alloc of newlyAllocatedIndices) {
@@ -1096,37 +1123,131 @@ export class Oid4vcIssuanceService {
     }
   }
 
-  async revokeCredential(issuanceSessionId: string, orgId: string): Promise<object> {
+  /**
+   * Revokes the credentials of an issuance session: all of them, or with `entries` only those at the given
+   * (listId, index). Every entry must belong to the session; entries already revoked are skipped.
+   * Fails closed: an empty `entries` list is rejected rather than read as "revoke all", and the agent must
+   * report exactly the entries it revoked.
+   */
+  async revokeCredential(
+    issuanceSessionId: string,
+    orgId: string,
+    entries?: StatusListEntry[]
+  ): Promise<{ revoked: StatusListEntry[]; alreadyRevoked: StatusListEntry[] }> {
     try {
       if (!issuanceSessionId) {
         throw new BadRequestException('Please provide a valid issuanceSessionId');
       }
 
       const allocations = await this.statusListAllocatorService.getCredentialAllocations(orgId, issuanceSessionId);
+      if (!allocations || 0 === allocations.length) {
+        throw new BadRequestException('Credential is not revocable as no status list allocation was found.');
+      }
+
+      const toEntry = ({ listId, index }: StatusListEntry): StatusListEntry => ({ listId, index });
+      const keyOf = ({ listId, index }: StatusListEntry): string => `${listId}#${index}`;
+      const allocationsByKey = new Map(allocations.map((allocation) => [keyOf(allocation), allocation]));
+
+      const selective = entries !== undefined && null !== entries;
+      if (selective && (!Array.isArray(entries) || 0 === entries.length)) {
+        throw new BadRequestException('entries must be a non-empty array; leave it out to revoke the whole session.');
+      }
+
+      let selected = allocations;
+      if (selective) {
+        const unique = [...new Map(entries.map((entry) => [keyOf(entry), toEntry(entry)])).values()];
+        const unknown = unique.filter((entry) => !allocationsByKey.has(keyOf(entry)));
+        if (0 < unknown.length) {
+          throw new BadRequestException(
+            `No credential of issuance session ${issuanceSessionId} is at status list entries: ${unknown
+              .map(keyOf)
+              .join(', ')}`
+          );
+        }
+        selected = unique.map((entry) => allocationsByKey.get(keyOf(entry)));
+      }
+
+      const revoked = selected.filter((allocation) => !allocation.revokedAt).map(toEntry);
+      const alreadyRevoked = selected.filter((allocation) => allocation.revokedAt).map(toEntry);
+
+      if (selective && 0 === revoked.length) {
+        return { revoked, alreadyRevoked };
+      }
 
       const url = getAgentUrl(
         await this.getAgentEndpoint(orgId),
         CommonConstants.OIDC_ISSUER_SESSIONS_BY_ID,
         `${issuanceSessionId}/revoke`
       );
-
       const pattern = { cmd: 'agent-service-oid4vc-revoke-credential' };
 
-      if (allocations && 0 < allocations.length) {
-        const payload: any = {
-          url,
-          orgId
-        };
-        const result = await this.natsCall(pattern, payload);
-        await this.statusListAllocatorService.markCredentialAllocationsRevoked(orgId, issuanceSessionId);
-
-        return result;
+      if (selective) {
+        const { response } = await this.natsCall(pattern, { url, orgId, entries: revoked });
+        await this.recordSelectiveRevoke(orgId, issuanceSessionId, revoked, agentRevokeReport(response));
       } else {
-        throw new BadRequestException('Credential is not revocable as no status list allocation was found.');
+        await this.natsCall(pattern, { url, orgId });
+        await this.statusListAllocatorService.markCredentialAllocationsRevoked(orgId, issuanceSessionId);
       }
+
+      return { revoked, alreadyRevoked };
     } catch (error) {
       this.logger.error(`[revokeCredential] - error: ${JSON.stringify(error)}`);
       throw new RpcException(error.response ?? error);
+    }
+  }
+
+  /**
+   * Records what the agent reports for a selective revoke, and fails unless it revoked exactly the requested
+   * entries. Only reported entries are marked revoked, so entries the agent did not confirm stay retryable.
+   */
+  private async recordSelectiveRevoke(
+    orgId: string,
+    issuanceSessionId: string,
+    requested: StatusListEntry[],
+    report: AgentRevokeReport
+  ): Promise<void> {
+    const keyOf = ({ listId, index }: StatusListEntry): string => `${listId}#${index}`;
+
+    if ('legacy' === report.kind) {
+      // An agent without selective revoke ignores the entries and revokes every credential of the session.
+      await this.statusListAllocatorService.markCredentialAllocationsRevoked(orgId, issuanceSessionId);
+      throw new InternalServerErrorException(
+        `The agent does not support selective revoke and revoked every credential of issuance session ${issuanceSessionId}.`
+      );
+    }
+    if ('unknown' === report.kind) {
+      throw new InternalServerErrorException(
+        `The agent did not report which credentials of issuance session ${issuanceSessionId} it revoked; retry the revoke.`
+      );
+    }
+
+    const requestedKeys = new Set(requested.map(keyOf));
+    const reportedKeys = new Set(report.entries.map(keyOf));
+    if (0 < report.entries.length) {
+      await this.statusListAllocatorService.markCredentialAllocationsRevokedByEntries(
+        orgId,
+        issuanceSessionId,
+        report.entries
+      );
+    }
+
+    const unexpected = report.entries.filter((entry) => !requestedKeys.has(keyOf(entry)));
+    const missing = requested.filter((entry) => !reportedKeys.has(keyOf(entry)));
+    if (0 < unexpected.length || 0 < missing.length) {
+      this.logger.error(
+        `[revokeCredential] - agent report for session ${issuanceSessionId} does not match the selection: unexpected [${unexpected
+          .map(keyOf)
+          .join(', ')}], missing [${missing.map(keyOf).join(', ')}]`
+      );
+      throw new InternalServerErrorException(
+        [
+          `The agent did not revoke exactly the selected credentials of issuance session ${issuanceSessionId}.`,
+          0 < unexpected.length ? `Also revoked: ${unexpected.map(keyOf).join(', ')}.` : '',
+          0 < missing.length ? `Not confirmed, retry: ${missing.map(keyOf).join(', ')}.` : ''
+        ]
+          .filter(Boolean)
+          .join(' ')
+      );
     }
   }
 

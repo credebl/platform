@@ -1,48 +1,65 @@
 # Security Policy
 
-## Supported Versions
+## Reporting a vulnerability
 
-Security fixes are applied to the `main` branch and to the latest published
-release. Older releases are not maintained.
+Please **do not** open a public issue, pull request or discussion for a security problem.
 
-| Version | Supported |
-| ------- | --------- |
-| latest  | ✅        |
-| older   | ❌        |
+Report it privately with GitHub's
+[private vulnerability reporting](https://github.com/credebl/platform/security/advisories/new).
 
-## Reporting a Vulnerability
+Include as much of this as you can:
 
-Please **do not** open a public GitHub issue for security vulnerabilities.
-
-Report vulnerabilities privately using GitHub's
-[private vulnerability reporting](https://github.com/credebl/platform/security/advisories/new)
-on this repository. If that is unavailable, email the maintainers using the
-contact address published on the [CREDEBL project page](https://github.com/credebl).
-
-Include as much of the following as you can:
-
-- affected version, branch, or commit;
-- a description of the vulnerability and its impact;
+- the affected version, branch or commit;
+- what an attacker can do, and what they need first;
 - steps to reproduce, or a proof of concept;
-- suggested remediation, if any.
+- a suggested fix, if you have one.
 
-## Response Timeline
+Test only against your own deployment, with your own data.
 
-- **Acknowledgement:** within **5 business days** of receipt.
-- **Initial assessment and severity:** within **10 business days**.
-- **Status updates:** at least every **10 business days** until resolution.
-- **Fix target:** critical vulnerabilities within **30 days**, high within
-  **60 days**, lower severity in a subsequent release. Timelines may vary with
-  complexity, but we will communicate any change.
+## What to expect
 
-## Disclosure Policy
+| Step | Target |
+| --- | --- |
+| We acknowledge your report | within 5 business days |
+| We confirm it and rate its severity | within 10 business days |
+| We update you | at least every 10 business days until it is resolved |
+| Fix for a critical issue | within 30 days |
+| Fix for a high issue | within 60 days |
+| Fix for a lower severity issue | in a later release |
 
-We ask reporters to keep details confidential until a fix is released and
-users have had a reasonable opportunity to upgrade. We will credit reporters
-in the advisory unless they prefer to remain anonymous.
+A complex issue can take longer. If it does, we tell you.
+
+## How we disclose
+
+1. We fix the issue in a temporary private fork.
+2. We release a fixed version.
+3. We publish a [GitHub security advisory](https://github.com/credebl/platform/security/advisories) with the
+   affected versions, the fixed version, and any steps operators need to take.
+
+Please keep the details private until the advisory is published. We credit reporters unless they ask us not to.
+
+## Supported versions
+
+Security fixes go to `main` and to the latest stable release. Older releases are not maintained, so upgrade to get
+fixes.
+
+## For operators
+
+- Watch this repository (**Watch → Custom → Releases and Security alerts**) to hear about fixes.
+- Read the upgrade notes of each release before you upgrade.
+
+## Automated security checks
+
+These run on the repository:
+
+- CodeQL code scanning
+- [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/credebl/platform), weekly
+- Dependabot dependency updates
+- Snyk and SonarCloud checks on pull requests
+
+They are not a substitute for an independent security audit.
 
 ## Scope
 
-This policy covers the CREDEBL platform source code and its published container
-images. Vulnerabilities in third-party dependencies should be reported to the
-upstream project; please also let us know so we can update our pins.
+This policy covers the source code in this repository and the container images built from it. Report a problem in a
+third-party dependency to that project, and tell us too so we can update it.

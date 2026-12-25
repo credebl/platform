@@ -15,6 +15,16 @@ const execFilePromise = util.promisify(execFile);
 // user.clientId and user.clientSecret are VARCHAR(500)
 const USER_CREDENTIAL_COLUMN_LENGTH = 500;
 
+function encryptForUserColumn(value: string, secret: string): string {
+  const encrypted = encryptSecret(JSON.stringify(value), secret);
+  if (encrypted.length > USER_CREDENTIAL_COLUMN_LENGTH) {
+    throw new Error(
+      `Encrypted client credential exceeds ${USER_CREDENTIAL_COLUMN_LENGTH} characters; use a shorter value`
+    );
+  }
+  return encrypted;
+}
+
 /**
  * Only these two scripts may be launched by the seed step. The environment
  * value selects one of two constant paths; it is never concatenated into the
@@ -491,16 +501,8 @@ const importGeoLocationMasterData = async (): Promise<void> => {
 
 const encryptClientCredential = async (clientCredential: string): Promise<string> => {
   try {
-    const encryptedToken = encryptSecret(JSON.stringify(clientCredential), process.env.CRYPTO_PRIVATE_KEY);
-
-    // The update script cannot report a rejected UPDATE, so check the column width here.
-    if (encryptedToken.length > USER_CREDENTIAL_COLUMN_LENGTH) {
-      throw new Error(
-        `Encrypted client credential exceeds ${USER_CREDENTIAL_COLUMN_LENGTH} characters; use a shorter value`
-      );
-    }
-
-    return encryptedToken;
+    // The update script cannot report a rejected UPDATE, so the column width is checked before it runs.
+    return encryptForUserColumn(clientCredential, process.env.CRYPTO_PRIVATE_KEY);
   } catch (error) {
     logger.error('An error occurred during encryptClientCredential:', error);
     throw error;
@@ -717,6 +719,10 @@ export async function createKeycloakUser(): Promise<void> {
     throw new Error('Missing environment variable: CRYPTO_PRIVATE_KEY');
   }
 
+  // Encrypted before the Keycloak account is created: a rerun stops at "already exists" and would not repair it.
+  const encClientId = encryptForUserColumn(ADMIN_KEYCLOAK_ID, CRYPTO_PRIVATE_KEY);
+  const encClientSecret = encryptForUserColumn(ADMIN_KEYCLOAK_SECRET, CRYPTO_PRIVATE_KEY);
+
   const decryptedPassword = decryptSecret(platformAdminData.password, CRYPTO_PRIVATE_KEY);
   const token = await getKeycloakToken();
   const user = {
@@ -778,10 +784,6 @@ export async function createKeycloakUser(): Promise<void> {
       throw new Error(`User with email ${cachedConfig.platformEmail} not found in database`);
     }
     logger.log(`✅ Platform admin found in database`);
-
-    const encClientId = encryptSecret(JSON.stringify(ADMIN_KEYCLOAK_ID), CRYPTO_PRIVATE_KEY);
-
-    const encClientSecret = encryptSecret(JSON.stringify(ADMIN_KEYCLOAK_SECRET), CRYPTO_PRIVATE_KEY);
 
     await prisma.user.update({
       where: { email: cachedConfig.platformEmail },

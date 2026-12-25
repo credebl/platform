@@ -172,6 +172,7 @@ The TTL cache preserves a fetched value for a duration and re-fetches once it la
 Email providers resolve their credentials at runtime, preferring provider-sourced secrets over environment variables.
 
 - **Must** resolve the Resend API key from `secret/data/credebl_resend_api_key` (`RESEND_API_KEY`) or fall back to `process.env.RESEND_API_KEY`.
+- **Must** resolve the Mailkube API key from `secret/data/credebl_mailkube_api_key` (`MAILKUBE_API_KEY`) when OpenBao is enabled, falling back to `process.env.MAILKUBE_API_KEY` when OpenBao is disabled or the returned secret payload does not contain the key. If the secret lookup throws an error, email sending must fail without falling back to the environment variable.
 - **Must** resolve the SendGrid API key from `secret/data/credebl_sendgrid_api_key` (`SENDGRID_API_KEY`) or fall back to `process.env.SENDGRID_API_KEY`.
 - **Must** resolve SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`) from `secret/data/credebl_smtp_config` or fall back to the matching environment variables.
 - **Must** treat a missing/invalid SMTP port as a failure.

@@ -69,6 +69,7 @@ describe('OpenBaoProvider', () => {
 
   it.each([
     [CommonConstants.RESEND_API_KEY as string, 'secret/data/credebl_resend_api_key'],
+    [CommonConstants.MAILKUBE_API_KEY as string, 'secret/data/credebl_mailkube_api_key'],
     [CommonConstants.SMTP_CONFIG as string, 'secret/data/credebl_smtp_config'],
     [CommonConstants.SENDGRID_API_KEY as string, 'secret/data/credebl_sendgrid_api_key'],
     [CommonConstants.AWS_KEY as string, 'secret/data/credebl_aws_keys']

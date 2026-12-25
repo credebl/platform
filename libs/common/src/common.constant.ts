@@ -321,6 +321,7 @@ export enum CommonConstants {
   PLATFORM_ADMIN_ORG_ROLE = 'platform_admin',
   SENDGRID_EMAIL_PROVIDER = 'sendgrid',
   RESEND_EMAIL_PROVIDER = 'resend',
+  MAILKUBE_EMAIL_PROVIDER = 'mailkube',
   SMTP_EMAIL_PROVIDER = 'smtp',
   USER_HOLDER_ROLE = 'holder',
 
@@ -455,6 +456,7 @@ export enum CommonConstants {
 
   // Secret storage keys (provider-agnostic; each provider resolves these to its backend path)
   RESEND_API_KEY = 'credebl_resend_api_key',
+  MAILKUBE_API_KEY = 'credebl_mailkube_api_key',
   SMTP_CONFIG = 'credebl_smtp_config',
   SENDGRID_API_KEY = 'credebl_sendgrid_api_key',
   AWS_KEY = 'credebl_aws_keys',

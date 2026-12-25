@@ -351,3 +351,15 @@ Pull requests are welcome! Please read our [contributions guide](https://github.
 ## License
 
 [Apache License Version 2.0](https://github.com/credebl/platform/blob/main/LICENSE)
+
+### Mailkube email provider
+
+Set `EMAIL_PROVIDER=mailkube` and configure `MAILKUBE_API_KEY`
+through environment variables or OpenBao.
+
+Run the Mailkube unit and integration tests:
+
+`pnpm jest --config jest.ci.config.js libs/common/src/mailkube-helper-file`
+
+The integration test uses a local HTTP server and does not
+require real API credentials or send external emails.

@@ -45,7 +45,7 @@ function lockfilePackages(lockfile: string): PkgKey[] {
  * must fail the build.
  */
 const MIN_PATCHED: Record<string, string> = {
-  axios: '1.20.0',
+  axios: '1.22.0',
   ws: '8.23.0',
   'proxy-addr': '2.0.8',
   'engine.io': '6.6.13',
@@ -67,7 +67,8 @@ const MIN_PATCHED: Record<string, string> = {
   uuid: '11.1.1',
   nodemailer: '10.0.9',
   '@opentelemetry/core': '2.8.0',
-  '@nestjs/microservices': '11.2.5'
+  '@nestjs/microservices': '11.2.5',
+  micromatch: '4.0.8'
 };
 
 /**
@@ -77,7 +78,9 @@ const MIN_PATCHED: Record<string, string> = {
 const MIN_PATCHED_MAJORS: Record<string, Record<string, string>> = {
   'js-yaml': { '4': '4.3.2', '5': '5.4.1' },
   'brace-expansion': { '1': '1.1.22', '2': '2.1.7', '5': '5.0.12' },
-  minimatch: { '3': '3.1.5', '11': '11.0.10' }
+  minimatch: { '3': '3.1.5', '11': '11.0.10' },
+  semver: { '6': '6.3.2', '7': '7.8.6' },
+  yaml: { '2': '2.9.1' }
 };
 
 /** Packages removed in P0 that must never return (dead code, no fixes upstream). */
@@ -163,7 +166,11 @@ packages:
       'minimatch@>=7.0.0 <11.0.10',
       'basic-ftp@<6.2.1',
       '@grpc/grpc-js@<1.14.5',
-      'uuid@<11.1.1'
+      'uuid@<11.1.1',
+      'semver@>=6.0.0 <6.3.2',
+      'semver@>=7.0.0 <7.8.6',
+      'micromatch@<4.0.8',
+      'yaml@>=2.0.0 <2.8.3'
     ];
     for (const key of expected) {
       expect(overrides).toHaveProperty([key]);

@@ -275,6 +275,66 @@ describe('Keycloak JWT strategies', () => {
     expect(authzService.checkSession).not.toHaveBeenCalled();
   });
 
+  // Claim shape of a Keycloak client_credentials token for an organisation client
+  // (ClientRegistrationService.createClient): no `aud`, no `sid`, no `gty`.
+  const orgId = '9b2f4c1e-7d3a-4e58-9a0b-2c6d1f8e4a57';
+  const orgTokenClaims = (): Record<string, unknown> => ({
+    iss: trustedIssuer,
+    typ: 'Bearer',
+    sub: 'service-account-user',
+    azp: orgId,
+    client_id: orgId,
+    preferred_username: `service-account-${orgId}`,
+    scope: 'email profile'
+  });
+
+  const givenOrgOwner = (): void => {
+    organizationService.findOrganizationOwner.mockResolvedValue({
+      userOrgRoles: [{ id: 'uor-1', userId: 'owner-1', orgRoleId: 'role-1', orgId, user: { id: 'owner-1' } }]
+    });
+  };
+
+  it('accepts an organisation client-credentials token as issued by Keycloak', async () => {
+    givenOrgOwner();
+    const result = await authenticate(createStrategy(), signToken(trustedKey, orgTokenClaims()));
+
+    expect(result.status).toBe('success');
+    expect(result.payload.userOrgRoles[0].orgId).toBe(orgId);
+    expect(organizationService.findOrganizationOwner).toHaveBeenCalledWith(orgId);
+    expect(authzService.checkSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['has no client_id', { client_id: undefined }],
+    ['was issued to another client', { azp: 'credeblClient' }],
+    ['does not belong to the service account', { preferred_username: 'user@example.com' }],
+    ['carries a password grant type', { gty: 'password' }],
+    ['names an unrelated audience', { aud: ['unrelated-service'] }],
+    ['carries an empty audience', { aud: [] }],
+    ['belongs to a non-UUID client', { client_id: 'some-client', azp: 'some-client' }]
+  ])('rejects a token without audience and session that %s', async (_case, overrides) => {
+    givenOrgOwner();
+    const token = signToken(trustedKey, { ...orgTokenClaims(), ...overrides });
+
+    expect((await authenticate(createStrategy(), token)).status).not.toBe('success');
+    expect(organizationService.findOrganizationOwner).not.toHaveBeenCalled();
+  });
+
+  it('still requires an audience on a user token that has a session', async () => {
+    const token = signToken(trustedKey, { iss: trustedIssuer, sub: 'user-1', sid: 'session-1' });
+
+    expect((await authenticate(createStrategy(), token)).status).not.toBe('success');
+    expect(authzService.checkSession).not.toHaveBeenCalled();
+  });
+
+  it('rejects an organisation token signed by an untrusted key', async () => {
+    givenOrgOwner();
+    const token = signToken(attackerKey, orgTokenClaims());
+
+    expect((await authenticate(createStrategy(), token)).status).not.toBe('success');
+    expect(organizationService.findOrganizationOwner).not.toHaveBeenCalled();
+  });
+
   it('rejects a mobile token from an unknown issuer even with a valid azp', async () => {
     const strategy = new MobileJwtStrategy();
     const forgedToken = signToken(attackerKey, {

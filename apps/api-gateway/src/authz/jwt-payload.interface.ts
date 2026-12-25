@@ -20,6 +20,8 @@ export interface JwtPayload {
   azp: string;
   scope: string;
   gty?: string;
+  client_id?: string;
+  preferred_username?: string;
   permissions: string[];
   email?: string;
   sid: string;

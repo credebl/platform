@@ -19,6 +19,7 @@ dotenv.config();
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   private readonly logger = new Logger('Jwt Strategy');
+  private readonly allowedAudiences: string[];
 
   constructor(
     private readonly usersService: UserService,
@@ -31,9 +32,37 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       secretOrKeyProvider: createJwtSecretProvider(issuers),
       issuer: [...issuers, ...issuers.map((issuer) => `${issuer}/`)],
-      audience,
+      // `aud` is checked in validate(): organisation client tokens carry none
       algorithms: ['RS256']
     });
+
+    this.allowedAudiences = audience;
+  }
+
+  /**
+   * A Keycloak client_credentials token for an organisation client (client id = organisation UUID).
+   * These clients have `fullScopeAllowed: false` and no roles on their service account, so Keycloak
+   * issues no `aud`, and the grant creates no session, so no `sid` either.
+   */
+  private static isOrganisationClientToken(payload: JwtPayload): boolean {
+    const clientId = payload?.client_id;
+
+    return (
+      'string' === typeof clientId &&
+      uuidRegex.test(clientId) &&
+      clientId === payload.azp &&
+      `service-account-${clientId.toLowerCase()}` === payload.preferred_username &&
+      'password' !== payload.gty &&
+      !payload.sid
+    );
+  }
+
+  private isAudienceAllowed(payload: JwtPayload): boolean {
+    if (undefined === payload?.aud) {
+      return JwtStrategy.isOrganisationClientToken(payload);
+    }
+
+    return [payload.aud].flat().some((audience) => this.allowedAudiences.includes(audience));
   }
 
   private static isServiceToken(payload: JwtPayload): boolean {
@@ -48,9 +77,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     let userDetails = null;
     let userInfo;
 
+    if (!this.isAudienceAllowed(payload)) {
+      throw new UnauthorizedException(ResponseMessages.user.error.invalidAccessToken);
+    }
+
     const isServiceToken = JwtStrategy.isServiceToken(payload);
     const sessionId = payload?.sid;
-    if (!sessionId && !isServiceToken) {
+    if (!sessionId && !isServiceToken && !JwtStrategy.isOrganisationClientToken(payload)) {
       throw new UnauthorizedException(ResponseMessages.user.error.invalidAccessToken);
     }
 

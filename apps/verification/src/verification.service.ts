@@ -27,6 +27,7 @@ import { VerificationRepository } from './repositories/verification.repository';
 import { ATTRIBUTE_NAME_REGEX, CommonConstants } from '@credebl/common/common.constant';
 import { RecordType, agent_invitations, org_agents, organisation, presentations, user } from '@prisma/client';
 import { AutoAccept, VerificationProcessState } from '@credebl/enum/enum';
+import { decryptSecret } from '@credebl/common/crypto.helper';
 import { ResponseMessages } from '@credebl/common/response-messages';
 import * as QRCode from 'qrcode';
 import { OutOfBandVerification } from '../templates/out-of-band-verification.template';
@@ -72,6 +73,24 @@ export class VerificationService {
   ) {}
 
   /**
+   * `presentations.emailId` holds either a plain address (saved when the proof request was emailed) or one
+   * encrypted with CRYPTO_PRIVATE_KEY. Clients do not hold that key, so encrypted values are decrypted here.
+   */
+  private readStoredEmail(value: string): string {
+    // `v2:` is the current format, `U2FsdGVkX1` is the base64 header of the legacy CryptoJS one
+    if (!value?.startsWith('v2:') && !value?.startsWith('U2FsdGVkX1')) {
+      return value;
+    }
+
+    try {
+      return JSON.parse(decryptSecret(value, process.env.CRYPTO_PRIVATE_KEY));
+    } catch {
+      this.logger.warn('[readStoredEmail] - stored email could not be decrypted, check CRYPTO_PRIVATE_KEY');
+      return 'Not Available';
+    }
+  }
+
+  /**
    * Get all proof presentations
    * @param user
    * @param orgId
@@ -98,6 +117,7 @@ export class VerificationService {
 
         return {
           ...proofRequest,
+          emailId: this.readStoredEmail(proofRequest.emailId),
           schemaName: schemaDetail ? schemaDetail?.name : '',
           issuanceEntity: schemaDetail ? schemaDetail?.['organisation']?.name : ''
         };

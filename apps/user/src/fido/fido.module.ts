@@ -1,4 +1,6 @@
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { CommonConstants } from '@credebl/common/common.constant';
+import { getNatsOptions } from '@credebl/common/nats.config';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { Logger, Module } from '@nestjs/common';
 
 import { ClientRegistrationService } from '@credebl/client-registration';
@@ -24,13 +26,13 @@ import { NATSClient } from '@credebl/common/NATSClient';
 
 @Module({
   imports: [
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: {
-          servers: [`${process.env.NATS_URL}`]
-        }
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(CommonConstants.FIDO_SERVICE, process.env.USER_NKEY_SEED, process.env.NATS_CREDS_FILE)
+        })
       }
     ]),
     HttpModule,

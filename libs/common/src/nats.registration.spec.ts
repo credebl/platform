@@ -21,6 +21,14 @@ describe('NATS client registration', () => {
   const readsNats = (file: string): boolean => fs.readFileSync(file, 'utf8').includes('getNatsOptions(');
   const files = [...moduleFiles(path.join(root, 'apps')), ...moduleFiles(path.join(root, 'libs'))].filter(readsNats);
 
+  it('leaves no client registered without a factory', () => {
+    const eager = [...moduleFiles(path.join(root, 'apps')), ...moduleFiles(path.join(root, 'libs'))].filter((file) => fs.readFileSync(file, 'utf8').includes('ClientsModule.register(')
+    );
+
+    // a client registered directly gets no credentials unless the secret was in the environment at import time
+    expect(eager).toEqual([]);
+  });
+
   it('finds the modules that register a NATS client', () => {
     expect(files.length).toBeGreaterThan(30);
   });

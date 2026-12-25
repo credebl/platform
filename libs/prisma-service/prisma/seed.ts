@@ -12,6 +12,9 @@ import { resolve } from 'node:path';
 
 const execFilePromise = util.promisify(execFile);
 
+// user.clientId and user.clientSecret are VARCHAR(500)
+const USER_CREDENTIAL_COLUMN_LENGTH = 500;
+
 /**
  * Only these two scripts may be launched by the seed step. The environment
  * value selects one of two constant paths; it is never concatenated into the
@@ -489,6 +492,13 @@ const importGeoLocationMasterData = async (): Promise<void> => {
 const encryptClientCredential = async (clientCredential: string): Promise<string> => {
   try {
     const encryptedToken = encryptSecret(JSON.stringify(clientCredential), process.env.CRYPTO_PRIVATE_KEY);
+
+    // The update script cannot report a rejected UPDATE, so check the column width here.
+    if (encryptedToken.length > USER_CREDENTIAL_COLUMN_LENGTH) {
+      throw new Error(
+        `Encrypted client credential exceeds ${USER_CREDENTIAL_COLUMN_LENGTH} characters; use a shorter value`
+      );
+    }
 
     return encryptedToken;
   } catch (error) {

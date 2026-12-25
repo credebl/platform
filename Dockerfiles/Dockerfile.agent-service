@@ -4,12 +4,12 @@ RUN set -eux; \
     apk add --no-cache ca-certificates curl; \
     arch="$(apk --print-arch)"; \
     case "$arch" in \
-      x86_64) pnpm_arch=x64; pnpm_sha=38949c3009bd674780ca7d652baa9e2310f5cda07ab9160b0e2a9c4934ab0def ;; \
-      aarch64) pnpm_arch=arm64; pnpm_sha=93061af1e6186089c94c167dd3f441624893195559ff80918f109089e0459d84 ;; \
+      x86_64) pnpm_arch=x64; pnpm_sha=038f2a41ccdabc823d09e5697fff85f2e74d5c37591f6d58dfd33a59ffa17fc0 ;; \
+      aarch64) pnpm_arch=arm64; pnpm_sha=2f8069dbb472b93a54d4c016b2e36968586c87f62e659dd966472a78cada5d99 ;; \
       *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
     esac; \
     curl --proto '=https' --tlsv1.2 -fsSL \
-      "https://github.com/pnpm/pnpm/releases/download/v9.15.9/pnpm-linux-$pnpm_arch" \
+      "https://github.com/pnpm/pnpm/releases/download/v9.15.9/pnpm-linuxstatic-$pnpm_arch" \
       -o /usr/local/bin/pnpm; \
     echo "$pnpm_sha  /usr/local/bin/pnpm" | sha256sum -c -; \
     chmod 0755 /usr/local/bin/pnpm
@@ -34,12 +34,12 @@ RUN set -eux; \
     apk add --no-cache ca-certificates curl; \
     arch="$(apk --print-arch)"; \
     case "$arch" in \
-      x86_64) pnpm_arch=x64; pnpm_sha=38949c3009bd674780ca7d652baa9e2310f5cda07ab9160b0e2a9c4934ab0def ;; \
-      aarch64) pnpm_arch=arm64; pnpm_sha=93061af1e6186089c94c167dd3f441624893195559ff80918f109089e0459d84 ;; \
+      x86_64) pnpm_arch=x64; pnpm_sha=038f2a41ccdabc823d09e5697fff85f2e74d5c37591f6d58dfd33a59ffa17fc0 ;; \
+      aarch64) pnpm_arch=arm64; pnpm_sha=2f8069dbb472b93a54d4c016b2e36968586c87f62e659dd966472a78cada5d99 ;; \
       *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
     esac; \
     curl --proto '=https' --tlsv1.2 -fsSL \
-      "https://github.com/pnpm/pnpm/releases/download/v9.15.9/pnpm-linux-$pnpm_arch" \
+      "https://github.com/pnpm/pnpm/releases/download/v9.15.9/pnpm-linuxstatic-$pnpm_arch" \
       -o /usr/local/bin/pnpm; \
     echo "$pnpm_sha  /usr/local/bin/pnpm" | sha256sum -c -; \
     chmod 0755 /usr/local/bin/pnpm

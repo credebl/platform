@@ -1,5 +1,16 @@
 import { CustomExceptionFilter } from '@credebl/common/exception-handler';
-import { Body, Controller, HttpStatus, Logger, Post, Res, UseFilters, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  HttpStatus,
+  Logger,
+  Post,
+  Query,
+  Res,
+  UseFilters,
+  UseGuards
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiExcludeEndpoint,
@@ -23,6 +34,10 @@ import { ResponseMessages } from '@credebl/common/response-messages';
 import { NotificationService } from './notification.service';
 import { ClientAccessGuard } from '../authz/guards/client-access-guard';
 import { AuthGuard } from '@nestjs/passport';
+import { OrgRolesGuard } from '../authz/guards/org-roles.guard';
+import { Roles } from '../authz/decorators/roles.decorator';
+import { OrgRoles } from 'libs/org-roles/enums';
+import { ClientCodeOrgGuard } from './client-code-org.guard';
 
 @Controller('notification')
 @UseFilters(CustomExceptionFilter)
@@ -41,6 +56,9 @@ export class NotificationController {
    */
   @Post('/register/webhook-endpoint')
   @ApiExcludeEndpoint()
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard('jwt'), OrgRolesGuard)
+  @Roles(OrgRoles.OWNER, OrgRoles.ADMIN)
   @ApiOperation({
     summary: `Register organization webhook endpoint for notification`,
     description: `Register organization webhook endpoint for notification`
@@ -48,8 +66,14 @@ export class NotificationController {
   @ApiResponse({ status: HttpStatus.CREATED, description: 'Success', type: ApiResponseDto })
   async registerOrgWebhookEndpoint(
     @Body() registerOrgWebhhookEndpointDto: RegisterOrgWebhhookEndpointDto,
-    @Res() res: Response
+    @Res() res: Response,
+    @Query('orgId') queryOrgId?: string
   ): Promise<Response> {
+    // OrgRolesGuard checks the query orgId ahead of the body one, so both must name the same organization
+    if (queryOrgId && queryOrgId !== registerOrgWebhhookEndpointDto.orgId) {
+      throw new ForbiddenException(ResponseMessages.organisation.error.orgNotMatch);
+    }
+
     const registerUserEndpoint =
       await this.notificationService.registerOrgWebhookEndpoint(registerOrgWebhhookEndpointDto);
 
@@ -69,6 +93,9 @@ export class NotificationController {
    */
   @Post('/')
   @ApiExcludeEndpoint()
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard('jwt'), ClientCodeOrgGuard, OrgRolesGuard)
+  @Roles(OrgRoles.OWNER, OrgRoles.ADMIN)
   @ApiOperation({
     summary: `Send notification for holder`,
     description: `Send notification for holder`
@@ -78,12 +105,12 @@ export class NotificationController {
     @Body() notificationRequestBody: SendNotificationDto,
     @Res() res: Response
   ): Promise<Response> {
-    const sendNotification = await this.notificationService.sendNotification(notificationRequestBody);
+    await this.notificationService.sendNotification(notificationRequestBody);
 
+    // the webhook's response is not passed back: it would expose whatever the webhook URL serves
     const finalResponse: IResponse = {
       statusCode: HttpStatus.CREATED,
-      message: ResponseMessages.notification.success.sendNotification,
-      data: sendNotification
+      message: ResponseMessages.notification.success.sendNotification
     };
     return res.status(HttpStatus.CREATED).json(finalResponse);
   }

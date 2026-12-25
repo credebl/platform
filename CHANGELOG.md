@@ -1,5 +1,13 @@
 # api-gateway
 
+## 2.3.3
+
+### Patch Changes
+
+- Security: `POST /notification` and `POST /notification/register/webhook-endpoint` now require a token of the owner or admin of the organisation they act on. A mediator that calls `POST /notification` must send a bearer token for the organisation named by `clientCode`, or its calls get 401. The route no longer returns the webhook's response. Registering a second webhook for an organisation returns 409 instead of 500.
+
+- [#1965](https://github.com/credebl/platform/pull/1965) [`9f3661a`](https://github.com/credebl/platform/commit/9f3661adf7a0a6caaef5da188d963bec9b5de210) Thanks [@ajile-in](https://github.com/ajile-in)! - Accept organisation client-credentials tokens again. Since v2.3.2 the API gateway answered them with 401, because Keycloak puts neither `aud` nor `sid` in them. Existing organisation clients and secrets keep working; a client needs the `profile` client scope, which Keycloak assigns by default.
+
 ## 2.3.2
 
 ### Patch Changes

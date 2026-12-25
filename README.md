@@ -339,6 +339,14 @@ To access microservice endpoints using the API Gateway, navigate to:
 http://localhost:5000/api
 ```
 
+## Security
+
+Report vulnerabilities privately. See the [security policy](SECURITY.md).
+
+## High availability
+
+To run the platform in more than one copy, and to plan backups, see [high availability](docs/high-availability.md).
+
 ## Credit
 
 CREDEBL, a Linux Foundation Decentralized Trust project, originally contributed and maintained by AYANWORKS.

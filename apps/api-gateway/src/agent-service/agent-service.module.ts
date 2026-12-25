@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
 import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
-import { CommonModule } from '../../../../libs/common/src/common.module';
 import { CommonService } from '../../../../libs/common/src/common.service';
 import { ConfigModule } from '@nestjs/config';
 import { AgentController } from './agent-service.controller';
@@ -25,8 +24,7 @@ import { NATSClient } from '@credebl/common/NATSClient';
             process.env.NATS_CREDS_FILE
           )
         })
-      },
-      CommonModule
+      }
     ])
   ],
   controllers: [AgentController],

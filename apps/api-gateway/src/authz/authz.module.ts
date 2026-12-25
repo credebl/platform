@@ -5,7 +5,6 @@ import { AgentService } from '../agent/agent.service';
 import { AuthzController } from './authz.controller';
 import { AuthzService } from './authz.service';
 import { CommonConstants } from '@credebl/common/common.constant';
-import { CommonModule } from '../../../../libs/common/src/common.module';
 import { CommonService } from '../../../../libs/common/src/common.service';
 import { ConnectionService } from '../connection/connection.service';
 import { EcosystemModule } from '../ecosystem/ecosystem.module';
@@ -43,8 +42,7 @@ import { getNatsOptions } from '@credebl/common/nats.config';
             process.env.NATS_CREDS_FILE
           )
         })
-      },
-      CommonModule
+      }
     ]),
     UserModule,
     PrismaServiceModule

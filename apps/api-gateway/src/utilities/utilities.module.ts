@@ -1,4 +1,4 @@
-import { CommonModule, CommonService } from '@credebl/common';
+import { CommonService } from '@credebl/common';
 
 import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { ConfigModule } from '@nestjs/config';
@@ -25,8 +25,7 @@ import { NATSClient } from '@credebl/common/NATSClient';
             process.env.NATS_CREDS_FILE
           )
         })
-      },
-      CommonModule
+      }
     ])
   ],
   controllers: [UtilitiesController],

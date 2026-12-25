@@ -35,4 +35,12 @@ describe('NATS client registration', () => {
 
     expect(factoryCalls).toHaveLength(calls.length);
   });
+
+  it.each(files.map((file) => [path.relative(root, file)]))('%s lists only clients in registerAsync', (file) => {
+    const source = fs.readFileSync(path.join(root, file), 'utf8');
+    // unlike register(), registerAsync() treats every entry as a client, so a module listed here stops the service
+    const list = source.slice(source.indexOf('ClientsModule.registerAsync(['));
+
+    expect(list).not.toMatch(/\}\)\s*\},\s*[A-Z]\w*Module\b/);
+  });
 });

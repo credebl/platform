@@ -1,6 +1,6 @@
 import * as CryptoJS from 'crypto-js';
 
-import { decryptSecret, encryptSecret } from './crypto.helper';
+import { decryptSecret, decryptSecretAsync, encryptSecret } from './crypto.helper';
 
 describe('crypto.helper', () => {
   const secret = 'unit-test-secret';
@@ -32,6 +32,14 @@ describe('crypto.helper', () => {
     const tampered = `v2:${raw.toString('base64')}`;
 
     expect(() => decryptSecret(tampered, secret)).toThrow();
+  });
+
+  it('reads both formats asynchronously and rejects a wrong key', async () => {
+    const legacy = CryptoJS.AES.encrypt('legacy-token', secret).toString();
+
+    await expect(decryptSecretAsync(encryptSecret('value', secret), secret)).resolves.toBe('value');
+    await expect(decryptSecretAsync(legacy, secret)).resolves.toBe('legacy-token');
+    await expect(decryptSecretAsync(encryptSecret('value', secret), 'another-secret')).rejects.toThrow();
   });
 
   it('requires a configured key', () => {

@@ -45,6 +45,7 @@ describe('VerificationService.getProofPresentations emailId', () => {
     await expect(listed('holder@example.com')).resolves.toBe('holder@example.com');
     await expect(listed('Not Available')).resolves.toBe('Not Available');
     await expect(listed(null)).resolves.toBeNull();
+    await expect(listed('U2FsdGVkX1holder@example.com')).resolves.toBe('U2FsdGVkX1holder@example.com');
   });
 
   it('does not return ciphertext it cannot decrypt', async () => {

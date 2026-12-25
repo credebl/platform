@@ -154,14 +154,16 @@ Configure environment variables in `.env` before you start the API Gateway.
 
 The API gateway (`apps/api-gateway/src/authz/keycloak-jwt.config.ts`, `jwt.strategy.ts`, `mobile-jwt.strategy.ts`) validates every bearer token against configuration only — never against an unverified token claim. Startup is fail-closed: if no trusted issuer can be derived, the gateway will not boot.
 
-| Check         | Where enforced                                                 | What must be true                                                                                                                 |
-| ------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Signature     | `secretOrKeyProvider` (JWKS, `cache: true`, 5 requests/minute) | Signed with the active RSA key from `${trustedIssuer}/protocol/openid-connect/certs` (or `KEYCLOAK_JWKS_URI`); `alg: RS256` only  |
-| Issuer        | `issuer` + `createJwtSecretProvider`                           | `iss` exactly matches a configured trusted issuer (or `${issuer}/`); unverified `iss` is only a lookup key into that allowlist    |
-| Audience      | `audience` (top-level `passport-jwt` option)                   | `aud` is **present** and intersects the allowed list; no env var disables this                                                    |
-| User session  | `JwtStrategy.validate`                                         | User tokens need `sid` plus a matching session in the user-service DB (created by `POST /auth/signin`); service tokens are exempt |
-| Service token | `JwtStrategy.isServiceToken`                                   | `gty: client_credentials`, or a non-UUID `client_id` claim, identifies a service token                                            |
-| Mobile client | `MobileJwtStrategy.validate`                                   | `azp` equals `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`); no `sid`/session check                                |
+| Check         | Where enforced                                                 | What must be true                                                                                                                |
+| ------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Signature     | `secretOrKeyProvider` (JWKS, `cache: true`, 5 requests/minute) | Signed with the active RSA key from `${trustedIssuer}/protocol/openid-connect/certs` (or `KEYCLOAK_JWKS_URI`); `alg: RS256` only |
+| Issuer        | `issuer` + `createJwtSecretProvider`                           | `iss` exactly matches a configured trusted issuer (or `${issuer}/`); unverified `iss` is only a lookup key into that allowlist   |
+| Audience      | `JwtStrategy.validate` (mobile: `passport-jwt` `audience`)     | `aud` is **present** and intersects the allowed list; only organisation client tokens (see below) may omit it                    |
+| User session  | `JwtStrategy.validate`                                         | User tokens need `sid` plus a matching session in the user-service DB (created by `POST /auth/signin`); client tokens are exempt |
+| Service token | `JwtStrategy.isServiceToken`                                   | `gty: client_credentials`, or a non-UUID `client_id` claim, identifies a service token                                           |
+| Mobile client | `MobileJwtStrategy.validate`                                   | `azp` equals `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`); no `sid`/session check                               |
+
+**Organisation client tokens** (`client_credentials` tokens from `POST /orgs/{clientId}/token`, where the client ID is the organisation UUID) have neither `aud` nor `sid` in a standard Keycloak realm, and need no configuration. The gateway recognises them only when `client_id` is a UUID, `azp` equals it, `preferred_username` is `service-account-<client_id>` and there is no `sid`. Their signature and issuer are checked like any other token, an `aud` that is present must still be allowed, and the organisation must exist. Keep the `profile` default client scope on organisation clients, as it supplies `preferred_username`.
 
 ##### Step-by-step configuration for Keycloak and the gateway
 
@@ -186,10 +188,10 @@ Follow these steps in order for any new or existing CREDEBL realm. Examples use 
 
 **Step 2 — Make access tokens include an allowed `aud` claim (required)**
 
-Because the gateway passes `audience` to `passport-jwt`, a token with no `aud` fails with `401` (`jwt audience invalid`). Environment variables can change the _allowed_ list, but cannot turn audience verification off, so Keycloak must emit `aud`.
+Apart from organisation client tokens (above), a token with no `aud` fails with `401`. Environment variables can change the _allowed_ list, but cannot turn audience verification off, so Keycloak must emit `aud`.
 
 1. In **Client scopes → `roles` → Mappers**, open the built-in **`Audience resolve`** mapper (`oidc-audience-resolve-mapper`) and make sure **Add to access token** is enabled. This is the mapper that adds `account` (and role-client audiences such as `realm-management`) in the standard CREDEBL realm.
-2. For every client whose tokens reach the gateway — web/login client, `ADMIN_KEYCLOAK_ID`, `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID`, `KEYCLOAK_MANAGEMENT_CLIENT_ID`, and organization/service-account clients — open **Clients → `<client>` → Client scopes** and confirm `roles` is in **Default client scopes** (so `Audience resolve` runs for both user and service-account tokens).
+2. For every client whose tokens reach the gateway — web/login client, `ADMIN_KEYCLOAK_ID`, `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID`, `KEYCLOAK_MANAGEMENT_CLIENT_ID`, and other service-account clients — open **Clients → `<client>` → Client scopes** and confirm `roles` is in **Default client scopes** (so `Audience resolve` runs for both user and service-account tokens).
 3. For a deterministic audience that does not depend on role mappings, add an **Audience** protocol mapper to the client's dedicated scope (or to a shared client scope assigned as **Default**):
    - **Clients → `<client>` → Client scopes → `<client>-dedicated` → Add mapper → Audience**
    - Set **Included Custom Audience** to `account`, or **Included Client Audience** to the client ID your gateway expects (`credeblClient`, `adeyaClient`, `adminClient`), and enable **Add to access token**.
@@ -220,9 +222,9 @@ Because the gateway passes `audience` to `passport-jwt`, a token with no `aud` f
 
 Do not remove or rename these claims in custom protocol mappers:
 
-- `sub`, `exp`, `iss`, `aud` — verified by `passport-jwt` on every request.
+- `sub`, `exp`, `iss`, `aud` — verified on every request.
 - `sid` — user tokens must carry it and the session must exist in the user-service DB; the gateway checks it over NATS (`check-session-details`). Issue user tokens through `POST /auth/signin` so the session is recorded; a token obtained directly from Keycloak has a `sid` but no platform session and will get `401`.
-- `client_id` (or `gty: client_credentials`) — used to recognise service tokens, which are exempt from `sid`, and by `ClientAccessGuard` / `UserAccessGuard`. In the standard realm the built-in **`Client ID`** mapper (`oidc-usersessionmodel-note-mapper`, claim `client_id`) provides this on service-account tokens; keep it enabled on service-account clients. A UUID `client_id` is treated as an organization client, not a service token.
+- `client_id` (or `gty: client_credentials`) — used to recognise service tokens, which are exempt from `sid`, and by `ClientAccessGuard` / `UserAccessGuard`. In the standard realm the built-in **`Client ID`** mapper (`oidc-usersessionmodel-note-mapper`, claim `client_id`) provides this on service-account tokens; keep it enabled on service-account clients. A UUID `client_id` is treated as an organisation client, not a service token.
 - `azp` — required on mobile tokens, must equal `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`); otherwise `mobile-jwt` returns `401 Authorization header contains an invalid token`.
 - `email`, `resource_access`, `ecosystem_access` — used for user lookup and role guards (`OrgRolesGuard`, `EcosystemRolesGuard`). Preserve the `ecosystem_access` mapper on the `profile` scope and client, and the `roles` scope mappers that produce `resource_access`.
 
@@ -265,7 +267,7 @@ If a request returns `401`, check the decoded token against this table:
 | Symptom                                                    | Fix                                                                                                                               |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `JWT issuer is not trusted` / `jwt issuer invalid`         | Add the token's exact `iss` to `JWT_TRUSTED_ISSUERS` (or align `KC_HOSTNAME` / `KEYCLOAK_DOMAIN`)                                 |
-| `jwt audience invalid`                                     | Enable the Step 2 audience mapper (and `roles` default scope), or add the token's `aud` to `JWT_AUDIENCE` / `JWT_MOBILE_AUDIENCE` |
+| `jwt audience invalid` (mobile) or `401` with wrong `aud`  | Enable the Step 2 audience mapper (and `roles` default scope), or add the token's `aud` to `JWT_AUDIENCE` / `JWT_MOBILE_AUDIENCE` |
 | `JWT signing key not found` / JWKS fetch error             | Verify `KEYCLOAK_JWKS_URI` (same realm), network/proxy access, and the realm's active RSA signing key                             |
 | `401` on a user token with valid signature                 | Missing `sid` or no session in the user DB (issue via `/auth/signin`; check NATS, user service, and DB)                           |
 | `Authorization header contains an invalid token` on mobile | `azp` does not match `KEYCLOAK_MANAGEMENT_ADEYA_CLIENT_ID` (default `adeyaClient`)                                                |

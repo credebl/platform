@@ -1,4 +1,4 @@
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { CommonConstants, MICRO_SERVICE_NAME } from '@credebl/common/common.constant';
 import { ConditionalModule, ConfigModule } from '@nestjs/config';
 import { MiddlewareConsumer, Module, RequestMethod } from '@nestjs/common';
@@ -47,15 +47,17 @@ import { shouldLoadOidcModules } from '@credebl/common/common.utils';
     ContextModule,
     PlatformConfig,
     LoggerModule,
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.API_GATEWAY_SERVICE,
-          process.env.API_GATEWAY_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.API_GATEWAY_SERVICE,
+            process.env.API_GATEWAY_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ]),
     AgentModule,

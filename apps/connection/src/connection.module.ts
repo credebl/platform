@@ -3,7 +3,7 @@ import { HealthPingModule } from '@credebl/common/health/health-ping';
 import { Logger, Module } from '@nestjs/common';
 import { ConnectionController } from './connection.controller';
 import { ConnectionService } from './connection.service';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { CommonModule } from '@credebl/common';
 import { ConnectionRepository } from './connection.repository';
 import { PrismaService } from '@credebl/prisma-service';
@@ -21,15 +21,17 @@ import { NATSClient } from '@credebl/common/NATSClient';
 @Module({
   imports: [
     HealthPingModule.register(CommonConstants.CONNECTION_SERVICE),
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.CONNECTION_SERVICE,
-          process.env.CONNECTION_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.CONNECTION_SERVICE,
+            process.env.CONNECTION_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ]),
 

@@ -4,21 +4,23 @@ import { Oid4vcIssuanceController } from './oid4vc-issuance.controller';
 import { NATSClient } from '@credebl/common/NATSClient';
 import { getNatsOptions } from '@credebl/common/nats.config';
 import { CommonConstants } from '@credebl/common/common.constant';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { HttpModule } from '@nestjs/axios';
 
 @Module({
   imports: [
     HttpModule,
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.OIDC4VC_ISSUANCE_SERVICE,
-          process.env.API_GATEWAY_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.OIDC4VC_ISSUANCE_SERVICE,
+            process.env.API_GATEWAY_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ])
   ],

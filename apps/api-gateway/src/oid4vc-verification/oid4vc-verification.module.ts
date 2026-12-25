@@ -4,7 +4,7 @@ import { Oid4vcVerificationController } from './oid4vc-verification.controller';
 import { NATSClient } from '@credebl/common/NATSClient';
 import { getNatsOptions } from '@credebl/common/nats.config';
 import { CommonConstants } from '@credebl/common/common.constant';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { HttpModule } from '@nestjs/axios';
 import { LoggerModule } from '@credebl/logger';
 
@@ -12,15 +12,17 @@ import { LoggerModule } from '@credebl/logger';
   imports: [
     HttpModule,
     LoggerModule,
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.OIDC4VC_VERIFICATION_SERVICE,
-          process.env.API_GATEWAY_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.OIDC4VC_VERIFICATION_SERVICE,
+            process.env.API_GATEWAY_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ])
   ],

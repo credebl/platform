@@ -2,7 +2,7 @@ import { HealthPingModule } from '@credebl/common/health/health-ping';
 import { Logger, Module } from '@nestjs/common';
 import { Oid4vcIssuanceController } from './oid4vc-issuance.controller';
 import { Oid4vcIssuanceService } from './oid4vc-issuance.service';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { getNatsOptions } from '@credebl/common/nats.config';
 import { CommonModule } from '@credebl/common';
 import { CommonConstants } from '@credebl/common/common.constant';
@@ -19,15 +19,17 @@ import { StatusListAllocatorService } from '@credebl/status-list';
 @Module({
   imports: [
     HealthPingModule.register(CommonConstants.OIDC4VC_ISSUANCE_SERVICE),
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.OIDC4VC_ISSUANCE_SERVICE,
-          process.env.OIDC4VC_ISSUANCE_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.OIDC4VC_ISSUANCE_SERVICE,
+            process.env.OIDC4VC_ISSUANCE_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ]),
     CommonModule,

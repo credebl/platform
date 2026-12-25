@@ -1,4 +1,4 @@
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { Logger, Module } from '@nestjs/common';
 
 import { AgentService } from '../agent/agent.service';
@@ -32,15 +32,17 @@ import { getNatsOptions } from '@credebl/common/nats.config';
       defaultStrategy: 'jwt',
       mobileStrategy: 'mobile-jwt'
     }),
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.AUTH_SERVICE,
-          process.env.API_GATEWAY_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.AUTH_SERVICE,
+            process.env.API_GATEWAY_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       },
       CommonModule
     ]),

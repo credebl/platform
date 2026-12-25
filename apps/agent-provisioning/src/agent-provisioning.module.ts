@@ -2,7 +2,7 @@ import { HealthPingModule } from '@credebl/common/health/health-ping';
 import { Logger, Module } from '@nestjs/common';
 import { AgentProvisioningController } from './agent-provisioning.controller';
 import { AgentProvisioningService } from './agent-provisioning.service';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { ConfigModule } from '@nestjs/config';
 import { getNatsOptions } from '@credebl/common/nats.config';
 import { CommonConstants, MICRO_SERVICE_NAME } from '@credebl/common/common.constant';
@@ -18,15 +18,17 @@ import { ConfigModule as PlatformConfig } from '@credebl/config/config.module';
     LoggerModule,
     PlatformConfig,
     ContextInterceptorModule,
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.AGENT_PROVISIONING,
-          process.env.AGENT_PROVISIONING_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.AGENT_PROVISIONING,
+            process.env.AGENT_PROVISIONING_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ])
   ],

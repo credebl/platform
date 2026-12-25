@@ -2,7 +2,7 @@ import { HealthPingModule } from '@credebl/common/health/health-ping';
 import { CommonModule, NatsInterceptor } from '@credebl/common';
 import { PrismaService } from '@credebl/prisma-service';
 import { Logger, Module } from '@nestjs/common';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { AgentServiceController } from './agent-service.controller';
 import { AgentServiceService } from './agent-service.service';
 import { AgentServiceRepository } from './repositories/agent-service.repository';
@@ -28,15 +28,17 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
     LoggerModule,
     PlatformConfig,
     ContextInterceptorModule,
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.AGENT_SERVICE,
-          process.env.AGENT_SERVICE_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.AGENT_SERVICE,
+            process.env.AGENT_SERVICE_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ]),
     CommonModule,

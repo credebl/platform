@@ -1,0 +1,38 @@
+import * as fs from 'fs';
+import * as path from 'path';
+
+/**
+ * Module decorators are evaluated on import, before `loadConfigSecrets()` has run, so an NKey seed held only in
+ * OpenBao does not exist yet. `getNatsOptions` therefore has to be called from a factory, not in the decorator.
+ */
+describe('NATS client registration', () => {
+  const root = path.resolve(__dirname, '../../..');
+
+  function moduleFiles(dir: string): string[] {
+    return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const entryPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        return 'node_modules' === entry.name ? [] : moduleFiles(entryPath);
+      }
+      return entry.name.endsWith('.module.ts') ? [entryPath] : [];
+    });
+  }
+
+  const readsNats = (file: string): boolean => fs.readFileSync(file, 'utf8').includes('getNatsOptions(');
+  const files = [...moduleFiles(path.join(root, 'apps')), ...moduleFiles(path.join(root, 'libs'))].filter(readsNats);
+
+  it('finds the modules that register a NATS client', () => {
+    expect(files.length).toBeGreaterThan(30);
+  });
+
+  it.each(files.map((file) => [path.relative(root, file)]))('%s reads its NATS secret inside a factory', (file) => {
+    const source = fs.readFileSync(path.join(root, file), 'utf8');
+    const calls = source.match(/getNatsOptions\(/g) ?? [];
+    const factoryCalls =
+      source.match(
+        /useFactory: \(\): NatsOptions => \(\{\s*transport: Transport\.NATS,\s*options: getNatsOptions\(/g
+      ) ?? [];
+
+    expect(factoryCalls).toHaveLength(calls.length);
+  });
+});

@@ -2,7 +2,7 @@ import { HealthPingModule } from '@credebl/common/health/health-ping';
 import { Logger, Module } from '@nestjs/common';
 import { GeoLocationController } from './geo-location.controller';
 import { GeoLocationService } from './geo-location.service';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { CommonModule } from '@credebl/common';
 import { CacheModule } from '@nestjs/cache-manager';
 import { getNatsOptions } from '@credebl/common/nats.config';
@@ -17,15 +17,17 @@ import { ContextInterceptorModule } from '@credebl/context/contextInterceptorMod
 @Module({
   imports: [
     HealthPingModule.register(CommonConstants.GEO_LOCATION_SERVICE),
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.GEO_LOCATION_SERVICE,
-          process.env.GEOLOCATION_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.GEO_LOCATION_SERVICE,
+            process.env.GEOLOCATION_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ]),
     CommonModule,

@@ -1,4 +1,4 @@
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 
 import { CommonConstants } from '@credebl/common/common.constant';
 import { EcosystemController } from './ecosystem.controller';
@@ -12,15 +12,17 @@ import { getNatsOptions } from '@credebl/common/nats.config';
 @Module({
   imports: [
     EcosystemServiceModule,
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.ECOSYSTEM_SERVICE,
-          process.env.API_GATEWAY_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.ECOSYSTEM_SERVICE,
+            process.env.API_GATEWAY_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ])
   ],

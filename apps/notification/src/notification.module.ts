@@ -5,7 +5,7 @@ import { shouldLoadNatsNotification } from '@credebl/common/common.utils';
 import { CacheModule } from '@nestjs/cache-manager';
 import { ConditionalModule, ConfigModule } from '@nestjs/config';
 import { Logger, Module } from '@nestjs/common';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { NotificationController } from './notification.controller';
 import { NotificationService } from './notification.service';
 import { PrismaService } from '@credebl/prisma-service';
@@ -22,15 +22,17 @@ import { NatsModule } from './nats/nats.module';
   imports: [
     HealthPingModule.register(CommonConstants.NOTIFICATION_SERVICE),
     ConfigModule.forRoot(),
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.NOTIFICATION_SERVICE,
-          process.env.NOTIFICATION_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.NOTIFICATION_SERVICE,
+            process.env.NOTIFICATION_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ]),
     CommonModule,

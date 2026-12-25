@@ -5,7 +5,7 @@ import { LedgerService } from './ledger.service';
 import { SchemaModule } from './schema/schema.module';
 import { PrismaServiceModule } from '@credebl/prisma-service';
 import { CredentialDefinitionModule } from './credential-definition/credential-definition.module';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { LedgerRepository } from './repositories/ledger.repository';
 import { getNatsOptions } from '@credebl/common/nats.config';
 import { CommonConstants } from '@credebl/common/common.constant';
@@ -21,15 +21,17 @@ import { ContextInterceptorModule } from '@credebl/context/contextInterceptorMod
     LoggerModule,
     PlatformConfig,
     ContextInterceptorModule,
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.LEDGER_SERVICE,
-          process.env.LEDGER_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.LEDGER_SERVICE,
+            process.env.LEDGER_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ]),
     SchemaModule,

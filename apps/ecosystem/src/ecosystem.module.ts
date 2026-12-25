@@ -1,5 +1,5 @@
 import { HealthPingModule } from '@credebl/common/health/health-ping';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { Logger, Module } from '@nestjs/common';
 
 import { CacheModule } from '@nestjs/cache-manager';
@@ -25,15 +25,17 @@ import { getNatsOptions } from '@credebl/common/nats.config';
 @Module({
   imports: [
     HealthPingModule.register(CommonConstants.ECOSYSTEM_SERVICE),
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.ECOSYSTEM_SERVICE,
-          process.env.ECOSYSTEM_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.ECOSYSTEM_SERVICE,
+            process.env.ECOSYSTEM_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ]),
     CommonModule,

@@ -2,7 +2,7 @@ import { HealthPingModule } from '@credebl/common/health/health-ping';
 import { Logger, Module } from '@nestjs/common';
 import { CloudWalletController } from './cloud-wallet.controller';
 import { CloudWalletService } from './cloud-wallet.service';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule, Transport, NatsOptions } from '@nestjs/microservices';
 import { CommonModule } from '@credebl/common';
 import { CacheModule } from '@nestjs/cache-manager';
 import { getNatsOptions } from '@credebl/common/nats.config';
@@ -17,15 +17,17 @@ import { CommonConstants, MICRO_SERVICE_NAME } from '@credebl/common/common.cons
 @Module({
   imports: [
     HealthPingModule.register(CommonConstants.CLOUD_WALLET_SERVICE),
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'NATS_CLIENT',
-        transport: Transport.NATS,
-        options: getNatsOptions(
-          CommonConstants.CLOUD_WALLET_SERVICE,
-          process.env.CLOUD_WALLET_NKEY_SEED,
-          process.env.NATS_CREDS_FILE
-        )
+        useFactory: (): NatsOptions => ({
+          transport: Transport.NATS,
+          options: getNatsOptions(
+            CommonConstants.CLOUD_WALLET_SERVICE,
+            process.env.CLOUD_WALLET_NKEY_SEED,
+            process.env.NATS_CREDS_FILE
+          )
+        })
       }
     ]),
 

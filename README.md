@@ -1,6 +1,6 @@
 # CREDEBL SSI Platform
 
-This repository hosts the codebase for CREDEBL SSI Platform backend.
+This repository hosts the backend of CREDEBL, a [Linux Foundation Decentralized Trust](https://www.lfdecentralizedtrust.org) project, originally contributed and maintained by AYANWORKS.
 
 ## Prerequisites
 
@@ -341,7 +341,7 @@ http://localhost:5000/api
 
 ## Credit
 
-The CREDEBL platform is built by AYANWORKS team.
+CREDEBL, a Linux Foundation Decentralized Trust project, originally contributed and maintained by AYANWORKS.
 For the core SSI capabilities, it leverages the great work from multiple open-source projects such as Hyperledger Aries, Bifold, Asker, Indy, etc.
 
 ## Contributing

@@ -56,7 +56,7 @@ import { NATSClient } from '@credebl/common/NATSClient';
 import { EmailService } from '@credebl/common/email.service';
 
 // Roles that receive a holder's address from the values stored encrypted
-const EMAIL_READER_ROLES: string[] = [OrgRoles.OWNER, OrgRoles.ADMIN, OrgRoles.VERIFIER];
+const EMAIL_READER_ROLES = new Set<string>([OrgRoles.OWNER, OrgRoles.ADMIN, OrgRoles.VERIFIER]);
 
 @Injectable()
 export class VerificationService {
@@ -112,7 +112,7 @@ export class VerificationService {
       userOrgRoles?.filter((item) => item.orgId === orgId).map((item) => item.orgRole.name) ??
       [];
 
-    return roles.some((role) => EMAIL_READER_ROLES.includes(role));
+    return roles.some((role) => EMAIL_READER_ROLES.has(role));
   }
 
   /**

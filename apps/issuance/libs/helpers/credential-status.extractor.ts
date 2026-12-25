@@ -31,7 +31,8 @@ export function extractCredentialStatusDetails(credential?: ICredential | null):
       return false;
     }
   });
-  const credentialVersion = isV2Context ? 'v2.0' : statusListUri ? 'v1.0' : undefined;
+  const versionFromStatusList = statusListUri ? 'v1.0' : undefined;
+  const credentialVersion = isV2Context ? 'v2.0' : versionFromStatusList;
 
   return {
     ...(statusListId ? { statusListId } : {}),

@@ -68,6 +68,10 @@ The `docker-compose.yml` file is available in the root folder.
 docker-compose up
 ```
 
+## File Storage
+
+Files (bulk-issuance CSVs, organisation logos, shortened-URL objects) are stored in RustFS or another S3-compatible server by default, with AWS S3 as the fallback. See [docs/file-storage.md](docs/file-storage.md) for backend selection, environment variables, a deployment checklist and troubleshooting.
+
 ## OpenBao Secret Storage (Optional)
 
 The platform can source the credentials used by email and file-storage integrations from an [OpenBao](https://openbao.org) server instead of plain environment variables. This is opt-in and disabled by default.
@@ -110,7 +114,7 @@ OpenBao starts sealed and uninitialized. Run the one-shot provisioning script (i
 ./openbao-init.sh
 ```
 
-The script initializes and unseals the server, enables the KV v2 secrets engine at `secret/`, enables the AppRole auth method, creates a `credebl` role scoped to the `credebl_*` secret paths, stores the secret values found in the environment (e.g. `RESEND_API_KEY`, `SMTP_HOST`, `AWS_ACCESS_KEY`), and prints the values to copy into your env file:
+The script initializes and unseals the server, enables the KV v2 secrets engine at `secret/`, enables the AppRole auth method, creates a `credebl` role scoped to the `credebl_*` secret paths, stores the secret values found in the environment (e.g. `RESEND_API_KEY`, `SMTP_HOST`, `AWS_ACCESS_KEY`, `RUSTFS_ACCESS_KEY_ID`), and prints the values to copy into your env file:
 
 ```bash
 BAO_URL=http://127.0.0.1:8200
@@ -134,7 +138,7 @@ BAO_ROLE_ID=<from openbao-init.sh>
 BAO_SECRET_ID=<from openbao-init.sh>
 ```
 
-At startup every microservice authenticates to OpenBao via AppRole, fetches the secrets at `BAO_SECRET_PATH`, and injects them into `process.env` before the NATS listener starts. Email and S3 integrations re-fetch their own credential paths on demand (e.g. `secret/data/credebl_smtp_config`, `secret/data/credebl_aws_keys`) with a 10-minute TTL cache.
+At startup every microservice authenticates to OpenBao via AppRole, fetches the secrets at `BAO_SECRET_PATH`, and injects them into `process.env` before the NATS listener starts. Email and S3 integrations re-fetch their own credential paths on demand (e.g. `secret/data/credebl_smtp_config`, `secret/data/credebl_aws_keys`, `secret/data/credebl_rustfs_keys`) with a 10-minute TTL cache.
 
 Set `ENABLE_BAO=false` (or omit it) to fall back to local environment variables.
 

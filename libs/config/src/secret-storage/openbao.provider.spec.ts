@@ -71,7 +71,8 @@ describe('OpenBaoProvider', () => {
     [CommonConstants.RESEND_API_KEY as string, 'secret/data/credebl_resend_api_key'],
     [CommonConstants.SMTP_CONFIG as string, 'secret/data/credebl_smtp_config'],
     [CommonConstants.SENDGRID_API_KEY as string, 'secret/data/credebl_sendgrid_api_key'],
-    [CommonConstants.AWS_KEY as string, 'secret/data/credebl_aws_keys']
+    [CommonConstants.AWS_KEY as string, 'secret/data/credebl_aws_keys'],
+    [CommonConstants.RUSTFS_KEY as string, 'secret/data/credebl_rustfs_keys']
   ])(
     'fetches %s from its mapped OpenBao path (%s), independent of BAO_SECRET_PATH',
     async (secretKey: string, expectedPath: string) => {

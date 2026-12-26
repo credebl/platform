@@ -201,7 +201,8 @@ S3 storage clients resolve their AWS credentials at runtime from the shared `sec
 - **Must** resolve public (logo/URL) S3 credentials from `AWS_PUBLIC_ACCESS_KEY`/`AWS_PUBLIC_SECRET_KEY` or fall back to the matching env vars.
 - **Must** resolve store-object S3 credentials from `AWS_S3_STOREOBJECT_ACCESS_KEY`/`AWS_S3_STOREOBJECT_SECRET_KEY` or fall back to the matching env vars.
 - **Must** read the region for each client from `AWS_REGION`, `AWS_PUBLIC_REGION`, and `AWS_S3_STOREOBJECT_REGION` respectively.
-- **Will** leave the RustFS/local storage providers reading credentials exclusively from the environment.
+- **Must** resolve RustFS credentials from `RUSTFS_ACCESS_KEY_ID`/`RUSTFS_SECRET_ACCESS_KEY` at the shared `secret/data/credebl_rustfs_keys` path or fall back to the matching env vars.
+- **Will** leave the local storage provider independent of the secrets provider.
 
 #### Scenario: provider-sourced AWS keys
 

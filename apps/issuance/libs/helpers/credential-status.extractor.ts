@@ -15,11 +15,24 @@ export function extractCredentialStatusDetails(credential?: ICredential | null):
   const statusListIndex = Number.isNaN(parsedIndex) ? undefined : parsedIndex;
   const statusListId = statusListUri ? statusListUri.split('/').filter(Boolean).pop() : undefined;
   const contexts = Array.isArray(credential?.['@context']) ? credential['@context'] : [];
-  const credentialVersion = contexts.includes('https://www.w3.org/ns/credentials/v2')
-    ? 'v2.0'
-    : statusListUri
-      ? 'v1.0'
-      : undefined;
+  const isV2Context = contexts.some((context) => {
+    if ('string' !== typeof context) {
+      return false;
+    }
+    try {
+      const url = new URL(context);
+      return (
+        'https://www.w3.org' === url.origin &&
+        '/ns/credentials/v2' === url.pathname &&
+        '' === url.search &&
+        '' === url.hash
+      );
+    } catch {
+      return false;
+    }
+  });
+  const versionFromStatusList = statusListUri ? 'v1.0' : undefined;
+  const credentialVersion = isV2Context ? 'v2.0' : versionFromStatusList;
 
   return {
     ...(statusListId ? { statusListId } : {}),

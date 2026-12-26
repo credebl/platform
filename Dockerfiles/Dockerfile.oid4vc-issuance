@@ -1,7 +1,19 @@
 # Stage 1: Build the application
 FROM node:26-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
+RUN set -eux; \
+    apk add --no-cache ca-certificates curl; \
+    arch="$(apk --print-arch)"; \
+    case "$arch" in \
+      x86_64) pnpm_arch=x64; pnpm_sha=038f2a41ccdabc823d09e5697fff85f2e74d5c37591f6d58dfd33a59ffa17fc0 ;; \
+      aarch64) pnpm_arch=arm64; pnpm_sha=2f8069dbb472b93a54d4c016b2e36968586c87f62e659dd966472a78cada5d99 ;; \
+      *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    curl --proto '=https' --tlsv1.2 -fsSL \
+      "https://github.com/pnpm/pnpm/releases/download/v9.15.9/pnpm-linuxstatic-$pnpm_arch" \
+      -o /usr/local/bin/pnpm; \
+    echo "$pnpm_sha  /usr/local/bin/pnpm" | sha256sum -c -; \
+    chmod 0755 /usr/local/bin/pnpm
 RUN apk update && apk upgrade && apk add --no-cache openssl && rm -rf /var/cache/apk/*
-RUN npm install -g pnpm@9.15.9 --ignore-scripts
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 ENV PUPPETEER_SKIP_DOWNLOAD=true
@@ -15,9 +27,21 @@ RUN pnpm run build oid4vc-issuance
 # workspace (~220 MB), so the runtime tree is installed directly with --prod instead. `prisma` is a prod
 # dependency because every service runs `prisma migrate deploy` at startup.
 FROM node:26-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS prod-deps
+RUN set -eux; \
+    apk add --no-cache ca-certificates curl; \
+    arch="$(apk --print-arch)"; \
+    case "$arch" in \
+      x86_64) pnpm_arch=x64; pnpm_sha=038f2a41ccdabc823d09e5697fff85f2e74d5c37591f6d58dfd33a59ffa17fc0 ;; \
+      aarch64) pnpm_arch=arm64; pnpm_sha=2f8069dbb472b93a54d4c016b2e36968586c87f62e659dd966472a78cada5d99 ;; \
+      *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    curl --proto '=https' --tlsv1.2 -fsSL \
+      "https://github.com/pnpm/pnpm/releases/download/v9.15.9/pnpm-linuxstatic-$pnpm_arch" \
+      -o /usr/local/bin/pnpm; \
+    echo "$pnpm_sha  /usr/local/bin/pnpm" | sha256sum -c -; \
+    chmod 0755 /usr/local/bin/pnpm
 RUN apk update && apk upgrade && apk add --no-cache openssl \
-    && rm -rf /var/cache/apk/* \
-    && npm install -g pnpm@9.15.9 --ignore-scripts
+    && rm -rf /var/cache/apk/*
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 ENV PUPPETEER_SKIP_DOWNLOAD=true

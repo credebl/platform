@@ -17,6 +17,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
 
@@ -97,7 +100,7 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # schema-file-server lives in its own repository, so it is checked out next to
       # the platform sources and built from there.
@@ -109,7 +112,7 @@ jobs:
 
       - name: Checkout schema-file-server
         if: ${{ matrix.service == 'schema-file-server' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.repository_owner }}/schema-file-server
           ref: ${{ needs.resolve-schema-file-server.outputs.sha }}

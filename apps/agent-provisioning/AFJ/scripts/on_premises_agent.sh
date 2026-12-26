@@ -7,7 +7,7 @@ if ! command -v docker &> /dev/null; then
     echo "Docker is not installed. Installing Docker..."
 
     # Install Docker
-    curl -fsSL https://get.docker.com -o get-docker.sh
+    curl --proto '=https' --tlsv1.2 -fsSL https://get.docker.com -o get-docker.sh
     sudo sh get-docker.sh
 
     # Add the current user to the docker group
@@ -74,7 +74,7 @@ validate_indy_ledger() {
     case "$input_ledger" in
     1) echo 'No ledger' ;; # Option for "no ledger"
     2) echo 'Polygon' ;;   # Option for "polygon"
-    3) echo '{"genesisTransactions":"http://test.bcovrin.vonx.io/genesis","indyNamespace":"bcovrin:testnet"}' ;;
+    3) echo '{"genesisTransactions":"http://test.bcovrin.vonx.io/genesis","indyNamespace":"bcovrin:testnet"}' ;; # NOSONAR: BCovrin testnet publishes its genesis over HTTP only
     4) echo '{"genesisTransactions":"https://raw.githubusercontent.com/Indicio-tech/indicio-network/main/genesis_files/pool_transactions_testnet_genesis","indyNamespace":"indicio:testnet"}' ;;
     5) echo '{"genesisTransactions":"https://raw.githubusercontent.com/Indicio-tech/indicio-network/main/genesis_files/pool_transactions_demonet_genesis","indyNamespace":"indicio:demonet"}' ;;
     6) echo '{"genesisTransactions":"https://raw.githubusercontent.com/Indicio-tech/indicio-network/main/genesis_files/pool_transactions_mainnet_genesis","indyNamespace":"indicio:mainnet"}' ;;
@@ -142,7 +142,7 @@ echo "INDY_LEDGER chosen: $INDY_LEDGER"
 echo "Formatted INDY_LEDGER: $INDY_LEDGER_FORMATTED"
 
 # Proceed to prompt for other parameters
-prompt_input_with_webhook_host_validation "Enter WEBHOOK_HOST (host/domain): " WEBHOOK_HOST "Error: WEBHOOK_HOST must be in the format http://host:port or https://domain."
+prompt_input_with_webhook_host_validation "Enter WEBHOOK_HOST (host/domain): " WEBHOOK_HOST "Error: WEBHOOK_HOST must be in the format http://host:port or https://domain." # NOSONAR: local/on-prem webhook URLs are intentionally allowed
 prompt_input "Enter WALLET_STORAGE_HOST: " WALLET_STORAGE_HOST
 prompt_input "Enter WALLET_STORAGE_PORT: " WALLET_STORAGE_PORT
 prompt_input "Enter WALLET_STORAGE_USER: " WALLET_STORAGE_USER

@@ -227,7 +227,8 @@ export class SignDataDto {
 
 export class VerifySignatureDto {
   @ApiProperty({
-    description: 'This is the signed w3c-jsonLd credential, which we want to verify',
+    description:
+      'The credential to verify: a signed W3C JSON-LD credential (object), a W3C JWT credential (string), or a compact SD-JWT VC (string containing "~")',
     example: {
       id: 'http://example.com/credential/9290ae08-8959-4723-a26a-921aab97de6e',
       name: 'Teamwork v2',
@@ -303,8 +304,30 @@ export class VerifySignatureDto {
   })
   credential: unknown;
 
-  @ApiPropertyOptional({ default: false })
+  @ApiPropertyOptional({ description: 'Set to false to skip the credential status check' })
   @IsOptional()
   @IsBoolean()
   verifyCredentialStatus?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'SD-JWT VC only. Verifies the Key Binding JWT against this audience and nonce. Without it the Key Binding JWT is not checked. The caller issues the nonce and must reject its reuse',
+    example: { audience: 'https://verifier.example.com', nonce: 'n-0S6_WzA2Mj' }
+  })
+  @IsOptional()
+  keyBinding?: { audience: string; nonce: string };
+
+  @ApiPropertyOptional({
+    description: 'SD-JWT VC only. Claims that must be disclosed for verification to succeed',
+    type: [String]
+  })
+  @IsOptional()
+  requiredClaimKeys?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Issuer DIDs to accept. When omitted, an SD-JWT VC signed by any DID is accepted',
+    example: [{ method: 'did', issuance: 'did:web:issuer.example.com' }]
+  })
+  @IsOptional()
+  trustedIssuers?: { method: 'did'; issuance: string }[];
 }

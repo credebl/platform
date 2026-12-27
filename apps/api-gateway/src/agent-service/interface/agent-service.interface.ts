@@ -28,4 +28,7 @@ export interface IWalletRecord {
 export interface IVerifySignature {
   credential: unknown;
   verifyCredentialStatus?: boolean;
+  keyBinding?: { audience: string; nonce: string };
+  requiredClaimKeys?: string[];
+  trustedIssuers?: { method: 'did'; issuance: string }[];
 }

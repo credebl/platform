@@ -326,6 +326,12 @@ export class VerifySignatureDto {
 
   @ApiPropertyOptional({
     description: 'Issuer DIDs to accept. When omitted, an SD-JWT VC signed by any DID is accepted',
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: { method: { type: 'string', enum: ['did'] }, issuance: { type: 'string' } },
+      required: ['method', 'issuance']
+    },
     example: [{ method: 'did', issuance: 'did:web:issuer.example.com' }]
   })
   @IsOptional()

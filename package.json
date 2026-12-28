@@ -64,7 +64,7 @@
     "@types/json2csv": "^5.0.7",
     "async-retry": "^1.3.3",
     "aws-sdk": "^2.1693.0",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "bcrypt": "^6.0.0",
     "body-parser": "^1.20.9",
     "buffer": "^6.0.3",

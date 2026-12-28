@@ -225,10 +225,19 @@ export class SignDataDto {
   rawPayload?: SignRawDataDto;
 }
 
+export class KeyBindingDto {
+  @ApiProperty()
+  audience: string;
+
+  @ApiProperty()
+  nonce: string;
+}
+
 export class VerifySignatureDto {
   @ApiProperty({
     description:
       'The credential to verify: a signed W3C JSON-LD credential (object), a W3C JWT credential (string), or a compact SD-JWT VC (string containing "~")',
+    oneOf: [{ type: 'object' }, { type: 'string' }],
     example: {
       id: 'http://example.com/credential/9290ae08-8959-4723-a26a-921aab97de6e',
       name: 'Teamwork v2',
@@ -312,10 +321,11 @@ export class VerifySignatureDto {
   @ApiPropertyOptional({
     description:
       'SD-JWT VC only. Verifies the Key Binding JWT against this audience and nonce. Without it the Key Binding JWT is not checked. The caller issues the nonce and must reject its reuse',
+    type: () => KeyBindingDto,
     example: { audience: 'https://verifier.example.com', nonce: 'n-0S6_WzA2Mj' }
   })
   @IsOptional()
-  keyBinding?: { audience: string; nonce: string };
+  keyBinding?: KeyBindingDto;
 
   @ApiPropertyOptional({
     description: 'SD-JWT VC only. Claims that must be disclosed for verification to succeed',

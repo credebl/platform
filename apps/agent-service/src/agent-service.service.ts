@@ -2028,7 +2028,7 @@ export class AgentServiceService {
     const verificationMethod = orgDid?.didDocument?.['verificationMethod'] as IVerificationMethod[] | undefined;
     if (!verificationMethod?.[0]?.id) {
       throw new NotFoundException(ResponseMessages.agent.error.signingDidNotFound, {
-        cause: new Error(),
+        cause: new Error(ResponseMessages.agent.error.signingDidNotFound),
         description: ResponseMessages.errorMessages.notFound
       });
     }

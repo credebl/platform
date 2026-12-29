@@ -233,6 +233,7 @@ export class SignSdJwtVcDto {
     type: SdJwtHolderBindingDto
   })
   @IsOptional()
+  @IsObject()
   @ValidateNested()
   @Type(() => SdJwtHolderBindingDto)
   holder?: SdJwtHolderBindingDto;
@@ -285,6 +286,7 @@ export class SignDataDto {
   })
   @ValidateIf((o) => 'sdJwt' === o.dataTypeToSign)
   @IsNotEmpty({ message: 'sdJwtPayload is required when dataTypeToSign is "sdJwt"' })
+  @IsObject()
   @ValidateNested()
   @Type(() => SignSdJwtVcDto)
   sdJwtPayload?: SignSdJwtVcDto;

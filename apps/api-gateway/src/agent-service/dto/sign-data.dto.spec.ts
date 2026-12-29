@@ -43,6 +43,12 @@ describe('SignDataDto for sdJwt', () => {
     ).toEqual(['sdJwtPayload.holder.method', 'sdJwtPayload.holder.didUrl']);
   });
 
+  it('refuses arrays, which nested validation would let through when empty', async () => {
+    expect(await invalidFields({ dataTypeToSign: 'sdJwt', sdJwtPayload: [] })).toEqual(['sdJwtPayload']);
+    const withHolderArray = { dataTypeToSign: 'sdJwt', sdJwtPayload: { payload, holder: [] } };
+    expect(await invalidFields(withHolderArray)).toEqual(['sdJwtPayload.holder']);
+  });
+
   it('does not require sdJwtPayload for the other types', async () => {
     expect(await invalidFields({ dataTypeToSign: 'rawData', rawPayload: { data: 'x' } })).toEqual([]);
   });

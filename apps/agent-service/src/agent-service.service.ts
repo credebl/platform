@@ -1985,7 +1985,7 @@ export class AgentServiceService {
       }
       const url = getAgentUrl(orgAgentDetails.agentEndPoint, CommonConstants.SIGN_DATA_FROM_AGENT);
 
-      const { dataTypeToSign, credentialPayload, rawPayload, storeCredential } = data;
+      const { dataTypeToSign, credentialPayload, rawPayload, sdJwtPayload, storeCredential } = data;
 
       if (dataTypeToSign === 'jsonLd' && credentialPayload) {
         // Currently, get only primary did for issuance
@@ -1996,12 +1996,17 @@ export class AgentServiceService {
         credentialPayload.verificationMethod = verificationMethod[0].id;
       }
 
-      const dataToSign = dataTypeToSign === 'jsonLd' ? credentialPayload : rawPayload;
+      let dataToSign: object = dataTypeToSign === 'jsonLd' ? credentialPayload : rawPayload;
+      if ('sdJwt' === dataTypeToSign) {
+        const { issuerDid, ...sdJwtVc } = sdJwtPayload;
+        dataToSign = { ...sdJwtVc, verificationMethod: await this.getSigningVerificationMethod(orgId, issuerDid) };
+      }
 
       // Invoke an API request from the agent to assess its current status
       const signedDataFromAgent = await this.commonService
         .httpPost(
-          `${url}?dataTypeToSign=${dataTypeToSign}&storeCredential=${storeCredential}`,
+          // The agent does not keep SD-JWT VCs it signs this way
+          `${url}?dataTypeToSign=${dataTypeToSign}&storeCredential=${'sdJwt' === dataTypeToSign ? false : storeCredential}`,
           { ...dataToSign },
           {
             headers: { authorization: agentApiKey }
@@ -2014,6 +2019,20 @@ export class AgentServiceService {
       this.logger.error(`Agent signature request details : ${JSON.stringify(error)}`);
       throw new RpcException(error.response ?? error);
     }
+  }
+
+  /** The key of one of the organisation's own DIDs: the requested one, or else its primary DID. */
+  private async getSigningVerificationMethod(orgId: string, issuerDid?: string): Promise<string> {
+    const orgDids = await this.agentServiceRepository.getOrgDid(orgId, !issuerDid);
+    const orgDid = orgDids.find(({ did, isArchived }) => !isArchived && (!issuerDid || did === issuerDid));
+    const verificationMethod = orgDid?.didDocument?.['verificationMethod'] as IVerificationMethod[] | undefined;
+    if (!verificationMethod?.[0]?.id) {
+      throw new NotFoundException(ResponseMessages.agent.error.signingDidNotFound, {
+        cause: new Error(),
+        description: ResponseMessages.errorMessages.notFound
+      });
+    }
+    return verificationMethod[0].id;
   }
 
   /**

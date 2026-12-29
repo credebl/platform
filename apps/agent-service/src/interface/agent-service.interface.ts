@@ -680,6 +680,7 @@ export interface OrgDid {
   didDocument: Prisma.JsonValue;
   orgAgentId: string;
   kmsBackend?: string | null;
+  isArchived?: boolean;
 }
 
 export interface ILedgers {

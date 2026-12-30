@@ -6,8 +6,7 @@ import { EmailDto } from '@credebl/common/dtos/email.dto';
 import { EmailService } from '@credebl/common/email.service';
 import { ResponseMessages } from '@credebl/common/response-messages';
 import { RpcException } from '@nestjs/microservices';
-import { S3 } from 'aws-sdk';
-import { StorageService } from '@credebl/storage';
+import { IStoredObject, StorageService, resolveStorageType } from '@credebl/storage';
 import { UtilitiesRepository } from './utilities.repository';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -67,13 +66,12 @@ export class UtilitiesService extends BaseService {
   async storeObject(payload: { persistent: boolean; storeObj: unknown }): Promise<string> {
     try {
       const uuid = uuidv4();
-      const uploadResult: S3.ManagedUpload.SendData = await this.awsService.storeObject(
+      const uploadResult: IStoredObject = await this.awsService.storeObject(
         payload.persistent,
         uuid,
         payload.storeObj
       );
-      const storageType = process.env.FILE_STORAGE_TYPE || CommonConstants.STORAGE_TYPE_AWS;
-      if (storageType === CommonConstants.STORAGE_TYPE_AWS) {
+      if (resolveStorageType() === CommonConstants.STORAGE_TYPE_AWS) {
         return `${process.env.SHORTENED_URL_DOMAIN}/${uploadResult.Key}`;
       }
       return uploadResult.Location;

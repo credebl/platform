@@ -458,6 +458,7 @@ export enum CommonConstants {
   SMTP_CONFIG = 'credebl_smtp_config',
   SENDGRID_API_KEY = 'credebl_sendgrid_api_key',
   AWS_KEY = 'credebl_aws_keys',
+  RUSTFS_KEY = 'credebl_rustfs_keys',
 
   //X509
   X509_CREATE_CERTIFICATE = 'create-x509-certificate',

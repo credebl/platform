@@ -3,8 +3,7 @@ import * as path from 'node:path';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 
 import { Buffer } from 'node:buffer';
-import { IStorageService } from '../storage.interface';
-import { S3 } from 'aws-sdk';
+import { IStorageService, IStoredFile, IStoredObject } from '../storage.interface';
 import { promises as fs } from 'node:fs';
 
 @Injectable()
@@ -61,10 +60,14 @@ export class LocalFsStorageService implements IStorageService {
     await fs.writeFile(filePath, data);
   }
 
-  async getFile(key: string): Promise<AWS.S3.GetObjectOutput> {
+  async getFile(key: string): Promise<IStoredFile> {
     const filePath = path.join(this.localStoragePath, process.env.FILE_SHARING_BUCKET, key);
     const fileContent = await fs.readFile(filePath);
-    return { Body: fileContent } as AWS.S3.GetObjectOutput;
+    return {
+      Body: {
+        transformToString: async (encoding: BufferEncoding = 'utf-8'): Promise<string> => fileContent.toString(encoding)
+      }
+    };
   }
 
   async deleteFile(key: string): Promise<void> {
@@ -72,7 +75,7 @@ export class LocalFsStorageService implements IStorageService {
     await fs.unlink(filePath);
   }
 
-  async storeObject(persistent: boolean, key: string, body: unknown): Promise<S3.ManagedUpload.SendData> {
+  async storeObject(persistent: boolean, key: string, body: unknown): Promise<IStoredObject> {
     const objKey = persistent ? `persist/${key}` : `default/${key}`;
     const objFilePath = `${objKey}.json`;
     const bucketDir = path.join(this.localStoragePath, process.env.STOREOBJECT_BUCKET);
@@ -82,13 +85,9 @@ export class LocalFsStorageService implements IStorageService {
     const buf = Buffer.from(JSON.stringify(body));
     await fs.writeFile(filePath, buf);
     return {
-      Expiration: 'expiry-date="Sun, 05 Jul 2026 00:00:00 GMT", rule-id="Default_folder"',
-      ETag: '',
-      ServerSideEncryption: '',
       Location: publicUrl,
-      key: objFilePath,
       Key: objFilePath,
       Bucket: process.env.STOREOBJECT_BUCKET
-    } as S3.ManagedUpload.SendData;
+    };
   }
 }

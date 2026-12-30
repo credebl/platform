@@ -8,6 +8,7 @@ import {
   IsIn,
   IsISO8601,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -194,14 +195,93 @@ export class SignRawDataDto {
   private readonly _atLeastOneKeyCheck = true; // dummy property to trigger class-level validation
 }
 
+export class SdJwtHolderBindingDto {
+  @ApiProperty({ enum: ['did'] })
+  @IsIn(['did'])
+  method: 'did';
+
+  @ApiProperty({ description: 'DID URL of the holder key', example: 'did:web:wallet.example.com#key-1' })
+  @IsString()
+  @IsNotEmpty()
+  didUrl: string;
+}
+
+export class SdJwtVcPayloadDto {
+  @ApiProperty({ example: 'DTD-Invoice-1.0.0' })
+  @IsString()
+  @IsNotEmpty()
+  vct: string;
+
+  [key: string]: unknown;
+}
+
+const SD_JWT_VC_FIELDS = ['payload', 'disclosureFrame', 'holder', 'issuerDid'];
+
+/** Refuses unknown fields: with a misspelt `disclosureFrame` every claim would always be visible. */
+@ValidatorConstraint({ name: 'OnlySdJwtVcFields', async: false })
+class OnlySdJwtVcFieldsConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return Object.keys(value ?? {}).every((field) => SD_JWT_VC_FIELDS.includes(field));
+  }
+
+  defaultMessage(): string {
+    return `sdJwtPayload can only have ${SD_JWT_VC_FIELDS.join(', ')}`;
+  }
+}
+
+export class SignSdJwtVcDto {
+  @ApiProperty({
+    description:
+      'The claims, with `vct`. `iss` is set from the signing DID and `iat` defaults to now. `iat`, `nbf` and `exp` are in seconds',
+    type: 'object',
+    additionalProperties: true,
+    example: { vct: 'DTD-Invoice-1.0.0', nbf: 1798416000, exp: 1829952000, invoiceNumber: 'INV-1', amount: 1000 }
+  })
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SdJwtVcPayloadDto)
+  payload: SdJwtVcPayloadDto;
+
+  @ApiPropertyOptional({
+    description:
+      'The claims a holder can withhold: names in `_sd`, and a frame of its own per nested object. Without it every claim is always visible',
+    type: 'object',
+    additionalProperties: true,
+    example: { _sd: ['invoiceNumber', 'amount'] }
+  })
+  @ValidateIf((o) => o.disclosureFrame !== undefined)
+  @IsObject()
+  disclosureFrame?: Record<string, unknown>;
+
+  @ApiPropertyOptional({
+    description: 'The holder key to bind the credential to. Without it anyone who has the credential can use it',
+    type: SdJwtHolderBindingDto
+  })
+  @ValidateIf((o) => o.holder !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SdJwtHolderBindingDto)
+  holder?: SdJwtHolderBindingDto;
+
+  @ApiPropertyOptional({
+    description: "The organisation's DID to sign with. Defaults to its primary DID",
+    example: 'did:web:issuer.example.com'
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  issuerDid?: string;
+}
+
 @RewriteValidationOptions({ whitelist: false })
 export class SignDataDto {
   @ApiProperty({
-    description: "Type of data being signed. Use 'jsonLd' for W3C credentials or 'rawData' for any other JSON.",
-    enum: ['jsonLd', 'rawData']
+    description:
+      "Type of data being signed. Use 'jsonLd' for W3C credentials, 'sdJwt' for SD-JWT VCs or 'rawData' for any other JSON.",
+    enum: ['jsonLd', 'sdJwt', 'rawData']
   })
-  @IsIn(['jsonLd', 'rawData'])
-  dataTypeToSign: 'jsonLd' | 'rawData';
+  @IsIn(['jsonLd', 'sdJwt', 'rawData'])
+  dataTypeToSign: 'jsonLd' | 'sdJwt' | 'rawData';
 
   @ApiProperty({
     description: 'Store credential boolean if we want to credential after signing it',
@@ -223,6 +303,19 @@ export class SignDataDto {
   @ValidateIf((o) => 'data' === o.dataTypeToSign)
   @Type(() => SignRawDataDto)
   rawPayload?: SignRawDataDto;
+
+  @ApiPropertyOptional({
+    description:
+      'The SD-JWT VC to sign if dataTypeToSign is "sdJwt". The response data is `{ credential: "<compact SD-JWT VC>" }`; it is not stored',
+    type: SignSdJwtVcDto
+  })
+  @ValidateIf((o) => 'sdJwt' === o.dataTypeToSign)
+  @IsNotEmpty({ message: 'sdJwtPayload is required when dataTypeToSign is "sdJwt"' })
+  @IsObject()
+  @Validate(OnlySdJwtVcFieldsConstraint)
+  @ValidateNested()
+  @Type(() => SignSdJwtVcDto)
+  sdJwtPayload?: SignSdJwtVcDto;
 }
 
 export class KeyBindingDto {

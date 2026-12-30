@@ -420,6 +420,7 @@ export const ResponseMessages = {
       notAbleToSpinup: 'Agent not able to spun up',
       ledgerNotFound: 'Ledgers not found',
       agentNotExists: 'Agent not spun up for this organization',
+      signingDidNotFound: 'The organization has no such DID with a key to sign with',
       agentDown: 'Agent is down or not spun up',
       notConfigured: 'Agent is not configured properly',
       walletAlreadyCreated: 'Your wallet is already been created',

@@ -55,6 +55,7 @@ import { User } from './decorators/user.decorator';
 import { user } from '@prisma/client';
 import * as useragent from 'express-useragent';
 import { EmptyStringParamPipe, TrimStringParamPipe } from '@credebl/common/cast.helper';
+import { getSignInIp } from '../trust-proxy.config';
 
 @Controller('auth')
 @ApiTags('auth')
@@ -184,7 +185,7 @@ export class AuthzController {
   @ApiBody({ type: LoginUserDto })
   async login(@Req() req: Request, @Body() loginUserDto: LoginUserDto, @Res() res: Response): Promise<Response> {
     if (loginUserDto.email) {
-      const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket.remoteAddress;
+      const ip = getSignInIp(req);
       const ua = req.headers['user-agent'];
       const expressUa = useragent.parse(ua);
       const device = {

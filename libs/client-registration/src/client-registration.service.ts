@@ -227,7 +227,7 @@ export class ClientRegistrationService {
       const client_id = getClientResponse[0].clientId;
 
       const response = await this.commonService.httpGet(
-        `${process.env.KEYCLOAK_DOMAIN}${CommonConstants.URL_KEYCLOAK_CLIENT_SECRET.replace('{id}', id)}`,
+        await this.keycloakUrlService.GetClientSecretURL(realmName, id),
         this.getAuthHeader(token)
       );
 
@@ -706,7 +706,7 @@ export class ClientRegistrationService {
       throw new Error('Bad Request');
     }
 
-    const strURL = await this.keycloakUrlService.GetSATURL('credebl-platform');
+    const strURL = await this.keycloakUrlService.GetSATURL(process.env.KEYCLOAK_REALM);
     this.logger.log(`getToken URL: ${strURL}`);
     const config = {
       headers: {
@@ -715,7 +715,7 @@ export class ClientRegistrationService {
     };
 
     const tokenResponse = await this.commonService.httpPost(
-      await this.keycloakUrlService.GetSATURL('credebl-platform'),
+      await this.keycloakUrlService.GetSATURL(process.env.KEYCLOAK_REALM),
       qs.stringify(payload),
       config
     );

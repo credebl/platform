@@ -256,7 +256,6 @@ export enum CommonConstants {
   URL_KEYCLOAK_AUTHORIZE = '/authorize',
   URL_KEYCLOAK_TOKEN = '/oauth/token',
   URL_KEYCLOAK_USERINFO = '/userinfo',
-  URL_KEYCLOAK_CLIENT_SECRET = 'admin/realms/credebl-platform/clients/{id}/client-secret',
   URL_KEYCLOAK_JWKS = '/protocol/openid-connect/certs',
   URL_KEYCLOAK_MANAGEMENT_CONNECTIONS = '/api/v2/connections',
   SET_TRANSACTION_ROLE = '/transactions/#/set-endorser-role',

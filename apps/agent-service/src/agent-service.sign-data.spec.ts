@@ -1,3 +1,5 @@
+import { HttpException } from '@nestjs/common';
+
 import { AgentServiceService } from './agent-service.service';
 
 describe('AgentServiceService.signDataFromAgent', () => {
@@ -75,6 +77,23 @@ describe('AgentServiceService.signDataFromAgent', () => {
     await expect(
       sign({ dataTypeToSign: 'sdJwt', sdJwtPayload: { ...sdJwtPayload, issuerDid: 'did:web:secondary.example.com' } })
     ).rejects.toMatchObject({ error: { statusCode: 404 } });
+  });
+
+  it('passes on why the agent refused the request', async () => {
+    commonService.httpPost.mockRejectedValue(
+      new HttpException(
+        {
+          statusCode: 400,
+          message: 'Request failed with status code 400',
+          error: { message: '"payload.vct" is missing' }
+        },
+        400
+      )
+    );
+
+    await expect(sign({ dataTypeToSign: 'sdJwt', sdJwtPayload })).rejects.toMatchObject({
+      error: { statusCode: 400, message: '"payload.vct" is missing' }
+    });
   });
 
   it('still signs JSON-LD credentials with the primary DID', async () => {

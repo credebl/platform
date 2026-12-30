@@ -10,7 +10,7 @@ module.exports = {
     // excluded from CI so a green `pnpm jest` guards dependency bumps; remove an
     // entry here once the underlying suite is fixed.
     '<rootDir>/apps/api-gateway/src/agent/',
-    '<rootDir>/apps/api-gateway/src/agent-service/',
+    '<rootDir>/apps/api-gateway/src/agent-service/[^/]+$',
     '<rootDir>/apps/api-gateway/src/credential-definition/',
     '<rootDir>/apps/api-gateway/src/app.controller.spec.ts',
     '<rootDir>/apps/api-gateway/src/platform/',

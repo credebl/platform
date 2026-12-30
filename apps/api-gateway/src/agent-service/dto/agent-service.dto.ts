@@ -206,6 +206,29 @@ export class SdJwtHolderBindingDto {
   didUrl: string;
 }
 
+export class SdJwtVcPayloadDto {
+  @ApiProperty({ example: 'DTD-Invoice-1.0.0' })
+  @IsString()
+  @IsNotEmpty()
+  vct: string;
+
+  [key: string]: unknown;
+}
+
+const SD_JWT_VC_FIELDS = ['payload', 'disclosureFrame', 'holder', 'issuerDid'];
+
+/** Refuses unknown fields: with a misspelt `disclosureFrame` every claim would always be visible. */
+@ValidatorConstraint({ name: 'OnlySdJwtVcFields', async: false })
+class OnlySdJwtVcFieldsConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return Object.keys(value ?? {}).every((field) => SD_JWT_VC_FIELDS.includes(field));
+  }
+
+  defaultMessage(): string {
+    return `sdJwtPayload can only have ${SD_JWT_VC_FIELDS.join(', ')}`;
+  }
+}
+
 export class SignSdJwtVcDto {
   @ApiProperty({
     description:
@@ -215,7 +238,9 @@ export class SignSdJwtVcDto {
     example: { vct: 'DTD-Invoice-1.0.0', nbf: 1798416000, exp: 1829952000, invoiceNumber: 'INV-1', amount: 1000 }
   })
   @IsObject()
-  payload: Record<string, unknown>;
+  @ValidateNested()
+  @Type(() => SdJwtVcPayloadDto)
+  payload: SdJwtVcPayloadDto;
 
   @ApiPropertyOptional({
     description:
@@ -224,7 +249,7 @@ export class SignSdJwtVcDto {
     additionalProperties: true,
     example: { _sd: ['invoiceNumber', 'amount'] }
   })
-  @IsOptional()
+  @ValidateIf((o) => o.disclosureFrame !== undefined)
   @IsObject()
   disclosureFrame?: Record<string, unknown>;
 
@@ -232,7 +257,7 @@ export class SignSdJwtVcDto {
     description: 'The holder key to bind the credential to. Without it anyone who has the credential can use it',
     type: SdJwtHolderBindingDto
   })
-  @IsOptional()
+  @ValidateIf((o) => o.holder !== undefined)
   @IsObject()
   @ValidateNested()
   @Type(() => SdJwtHolderBindingDto)
@@ -287,6 +312,7 @@ export class SignDataDto {
   @ValidateIf((o) => 'sdJwt' === o.dataTypeToSign)
   @IsNotEmpty({ message: 'sdJwtPayload is required when dataTypeToSign is "sdJwt"' })
   @IsObject()
+  @Validate(OnlySdJwtVcFieldsConstraint)
   @ValidateNested()
   @Type(() => SignSdJwtVcDto)
   sdJwtPayload?: SignSdJwtVcDto;

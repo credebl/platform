@@ -2017,7 +2017,10 @@ export class AgentServiceService {
       return signedDataFromAgent;
     } catch (error) {
       this.logger.error(`Agent signature request details : ${JSON.stringify(error)}`);
-      throw new RpcException(error.response ?? error);
+      const response = error.response ?? error;
+      // The gateway only returns `message`, which would be "Request failed with status code 400" without the reason
+      const reason = HttpStatus.BAD_REQUEST === response.statusCode && response.error?.message;
+      throw new RpcException(reason ? { ...response, message: reason } : response);
     }
   }
 

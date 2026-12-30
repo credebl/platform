@@ -37,6 +37,21 @@ describe('SignDataDto for sdJwt', () => {
     expect(await invalidFields({ dataTypeToSign: 'sdJwt', sdJwtPayload: {} })).toEqual(['sdJwtPayload.payload']);
   });
 
+  it('requires vct', async () => {
+    const withoutVct = { dataTypeToSign: 'sdJwt', sdJwtPayload: { payload: { amount: 1 } } };
+    expect(await invalidFields(withoutVct)).toEqual(['sdJwtPayload.payload.vct']);
+  });
+
+  it('refuses null and unknown fields', async () => {
+    const withNulls = { dataTypeToSign: 'sdJwt', sdJwtPayload: { payload, disclosureFrame: null, holder: null } };
+    expect(await invalidFields(withNulls)).toEqual(['sdJwtPayload.disclosureFrame', 'sdJwtPayload.holder']);
+    const misspelt = {
+      dataTypeToSign: 'sdJwt',
+      sdJwtPayload: { payload, disclosureFrames: { _sd: ['invoiceNumber'] } }
+    };
+    expect(await invalidFields(misspelt)).toEqual(['sdJwtPayload']);
+  });
+
   it('refuses a holder without a DID key', async () => {
     expect(
       await invalidFields({ dataTypeToSign: 'sdJwt', sdJwtPayload: { payload, holder: { method: 'jwk' } } })

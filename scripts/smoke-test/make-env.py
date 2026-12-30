@@ -75,8 +75,13 @@ def main():
         "GEO_LOCATION_MASTER_DATA_IMPORT_SCRIPT": "/prisma/scripts/geo_location_data_import.sh",
     }
     lines = set_keys(read(DEMO), values)
-    open(OUT, "w").write("\n".join(lines) + "\n")
-    os.chmod(OUT, 0o600)
+    # Create with 0600 from the start: this file holds generated credentials and
+    # must never be briefly world-readable (or follow a pre-existing symlink).
+    if os.path.lexists(OUT):
+        os.unlink(OUT)
+    fd = os.open(OUT, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as env_file:
+        env_file.write("\n".join(lines) + "\n")
     print(f"wrote {OUT} ({len(lines)} lines)")
 
 
